@@ -97,3 +97,69 @@ function Practice({ session, run, busy }) {
     <p className="text-xs text-slate-400">Only submitted answers are saved. Feedback appears at the end.</p>
   </section>;
 }
+
+function Review({ session }) {
+  const { summary, turns } = session;
+  return <section className={card}>
+    <h2 className="text-xl font-semibold">{session.setup.role} · {summary.overall_score}/100</h2>
+    <p>{summary.strengths}</p>
+    <h3 className="font-semibold text-blue-300">What to practice next</h3>
+    <p>{summary.next_steps}</p>
+    {summary.weak_topics.length > 0 && <p>Focus areas · {summary.weak_topics.join(', ')}</p>}
+    {turns.map(turn => <details key={turn.turn_index} className="border-t border-slate-700 pt-4 space-y-3">
+      <summary className="cursor-pointer font-medium">{turn.turn_index}. {turn.question} · {turn.score}/100</summary>
+      <p className="whitespace-pre-wrap text-slate-400">{turn.answer}</p>
+      <div className="flex flex-wrap gap-3 text-sm text-blue-300 capitalize">
+        {Object.entries(turn.dimensions).map(([key, value]) => <span key={key}>{key} {value}/10</span>)}
+      </div>
+      <p>{turn.feedback}</p><p>{turn.improvement}</p>
+    </details>)}
+  </section>;
+}
+
+export default function InterviewPage() {
+  const [history, setHistory] = useState([]);
+  const [session, setSession] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    request().then(rows => { if (active) setHistory(rows); }).catch(e => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [session]);
+
+  async function run(path, body) {
+    setBusy(true);
+    setError('');
+    try {
+      setSession(await request(path, body));
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally { setBusy(false); }
+  }
+
+  return <div className="space-y-6 break-words">
+    <div className="flex justify-between flex-wrap items-center gap-3">
+      <h1 className="font-bold text-3xl tracking-tight">Mock interview</h1>
+      {session && <button className={secondary} disabled={busy} onClick={() => { setError(''); setSession(null); }}>Back to interviews</button>}
+    </div>
+    {error && <p role="alert" className="text-amber-300">{error}</p>}
+    {busy && <p role="status" className="text-blue-300">Preparing your interview…</p>}
+    {session ? session.summary ? <Review session={session} /> : <Practice session={session} run={run} busy={busy} />
+      : <div className="grid lg:grid-cols-3 gap-5 items-start">
+        <div className="lg:col-span-2"><Setup start={run} busy={busy} /></div>
+        <aside className={card}>
+          <h2 className="text-lg font-semibold">Session history</h2>
+          {!history.length && <p className="text-slate-400 text-sm">Start a session to save your progress here.</p>}
+          {history.map(row => <button key={row.id} disabled={busy} className="block w-full text-left border-t border-slate-800 pt-4 hover:text-blue-300"
+            onClick={() => run('/' + row.id)}>
+            <span className="block font-medium">{row.setup.role}</span>
+            <span className="block text-xs text-slate-400 my-1">{types[row.setup.type]} · {new Date(row.created_at).toLocaleString()}</span>
+            <span className="text-sm text-blue-300">{row.summary ? 'Review · ' + row.summary.overall_score + '/100' : 'Resume interview'}</span>
+          </button>)}
+        </aside>
+      </div>}
+  </div>;
+}
