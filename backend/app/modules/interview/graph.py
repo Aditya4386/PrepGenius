@@ -85,3 +85,39 @@ def question(state: State):
     return {"current": dict(question=result.question, topic=last["topic"] if follow else result.topic,
                             kind=kind, number=number, turn_index=len(turns) + 1,
                             follow_up=last["follow_up"] + 1 if follow else 0)}
+
+
+def summarize(state: State):
+    turns = state["turns"]
+    review = ask(Review, "Summarize demonstrated strengths and give specific practice steps "
+                 "based on these graded answers. Do not invent experience.", turns)
+    weak = list(dict.fromkeys(t["topic"] for t in turns if t["score"] < 65))
+    return {"summary": dict(**review.model_dump(), weak_topics=weak,
+                            overall_score=round(sum(t["score"] for t in turns) / len(turns), 1)),
+            "current": None}
+
+
+def route(state: State):
+    if state.get("finish"):
+        return "summarize"
+    return "evaluate" if state.get("answer") else "question"
+
+
+def decide(state: State):
+    if state.get("repeat"):
+        return END
+    last, setup = state["turns"][-1], state["setup"]
+    if follow_up(last, setup) or last["number"] < setup["count"]:
+        return "question"
+    return "summarize"
+
+
+workflow = StateGraph(State)
+workflow.add_node("evaluate", evaluate)
+workflow.add_node("question", question)
+workflow.add_node("summarize", summarize)
+workflow.add_conditional_edges(START, route)
+workflow.add_conditional_edges("evaluate", decide)
+workflow.add_edge("question", END)
+workflow.add_edge("summarize", END)
+interview_graph = workflow.compile()
