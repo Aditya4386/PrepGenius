@@ -76,3 +76,14 @@ def advance(db, row, **action):
 @router.post("", status_code=201)
 def start(setup: Setup, db: Database, student: Student):
     return advance(db, Interview(student_id=student, setup=setup.model_dump()))
+
+
+@router.get("")
+def history(db: Database, student: Student):
+    rows = db.query(Interview).options(defer(Interview.turns)).filter_by(student_id=student)
+    return [view(row, False) for row in rows.order_by(Interview.created_at.desc())]
+
+
+@router.get("/{session_id}")
+def detail(session_id: str, db: Database, student: Student):
+    return view(load(db, student, session_id))
