@@ -47,3 +47,32 @@ def view(row, detail=True):
     if detail and row.summary:
         data["turns"] = row.turns
     return data
+
+
+def advance(db, row, **action):
+    state = dict(setup=row.setup, current=row.current, turns=row.turns or [], **action)
+    if row.id:
+        db.expunge(row)
+        db.rollback()  # Release the read transaction before calling the model.
+    try:
+        result = interview_graph.invoke(state)
+    except Exception as error:
+        logging.getLogger(__name__).warning("Interview generation failed (%s)", type(error).__name__)
+        raise HTTPException(503, "Interview AI unavailable. Check the model configuration or retry.") from error
+    if result.get("repeat"):
+        raise HTTPException(422, "Please rephrase your answer and try again.")
+    row.current = result["current"]
+    row.turns = result["turns"]
+    row.summary = result.get("summary")
+    db.add(row)
+    try:
+        db.commit()
+    except StaleDataError:
+        db.rollback()
+        raise HTTPException(409, "Interview changed. Reopen it from history.")
+    return view(row)
+
+
+@router.post("", status_code=201)
+def start(setup: Setup, db: Database, student: Student):
+    return advance(db, Interview(student_id=student, setup=setup.model_dump()))
