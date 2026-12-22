@@ -51,3 +51,49 @@ function Setup({ start, busy }) {
     <button className={primary} disabled={busy}>Start interview <ArrowRight size={16} /></button>
   </form>;
 }
+
+function Practice({ session, run, busy }) {
+  const [answer, setAnswer] = useState('');
+  const q = session.current;
+  const voice = useInterviewVoice(q.question, setAnswer);
+  const listening = voice.mode === 'listening';
+  function send(action) {
+    voice.stop();
+    run('/' + session.id + '/' + action, {
+      turn_index: q.turn_index, ...(action === 'answers' && { answer }),
+    }).then(ok => { if (ok) setAnswer(''); });
+  }
+  return <section className={card}>
+    <div className="flex flex-wrap gap-3 justify-between text-sm text-blue-300">
+      <span>Question {q.number} of {session.setup.count} {q.follow_up > 0 && '· Follow-up ' + q.follow_up}</span>
+      <span>{types[q.kind]} · {session.setup.role}</span>
+    </div>
+    <progress className="w-full h-1.5 accent-blue-500" value={q.number} max={session.setup.count} />
+    <h2 aria-live="polite" className="text-xl sm:text-2xl leading-relaxed font-medium">{q.question}</h2>
+    {voice.canPlay && <div className="flex gap-2">
+      <button className={secondary} disabled={busy || listening || voice.muted} onClick={voice.play}>
+        <Volume2 size={16} /> {voice.mode === 'speaking' ? 'Restart question' : 'Replay'}
+      </button>
+      <button className={secondary} disabled={busy || listening} onClick={() => voice.setMuted(!voice.muted)}>
+        {voice.muted ? 'Unmute' : 'Mute'}
+      </button>
+    </div>}
+    <label className="block text-sm">Your answer
+      <textarea className={field} rows={6} maxLength={4000} value={answer} disabled={busy} readOnly={listening}
+        placeholder="Type here or record an answer. You can edit it before sending." onChange={e => setAnswer(e.target.value)} />
+    </label>
+    <p className="text-xs text-slate-400">{voice.canRecord
+      ? 'Recording replaces the text above. Your browser may send audio to its speech provider.'
+      : 'Voice answers require a supported browser such as Chrome or Edge on HTTPS or localhost. You can type instead.'}</p>
+    {voice.message && <p role="alert" className="text-amber-300">{voice.message}</p>}
+    <div className="flex flex-wrap gap-3">
+      {voice.canRecord && <button className={secondary} disabled={busy || voice.mode === 'speaking'} onClick={voice.record}>
+        <Mic size={16} />{listening ? 'Stop recording' : answer ? 'Record again' : 'Record'}
+      </button>}
+      <button className={primary} disabled={busy || listening || !answer.trim()} onClick={() => send('answers')}>Submit answer</button>
+      {q.turn_index > 1 && <button className={secondary} disabled={busy || listening || !!answer.trim()}
+        onClick={() => send('finish')}>Finish early</button>}
+    </div>
+    <p className="text-xs text-slate-400">Only submitted answers are saved. Feedback appears at the end.</p>
+  </section>;
+}
