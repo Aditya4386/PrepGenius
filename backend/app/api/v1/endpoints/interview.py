@@ -87,3 +87,27 @@ def history(db: Database, student: Student):
 @router.get("/{session_id}")
 def detail(session_id: str, db: Database, student: Student):
     return view(load(db, student, session_id))
+
+
+def pending(db, student, session_id, action):
+    row = load(db, student, session_id)
+    if not row.current or row.current["turn_index"] != action.turn_index:
+        raise HTTPException(409, "Interview changed. Reopen it from history.")
+    return row
+
+
+@router.post("/{session_id}/answers")
+def answer(session_id: str, body: Answer, db: Database, student: Student):
+    row = pending(db, student, session_id, body)
+    text = body.answer.strip()
+    if len(text.split()) < 3 or sum(c.isalnum() for c in text) < 5:
+        raise HTTPException(422, "Please answer in a few words or a full sentence.")
+    return advance(db, row, answer=text)
+
+
+@router.post("/{session_id}/finish")
+def finish(session_id: str, body: Action, db: Database, student: Student):
+    row = pending(db, student, session_id, body)
+    if not row.turns:
+        raise HTTPException(422, "Submit at least one answer before finishing.")
+    return advance(db, row, finish=True)
