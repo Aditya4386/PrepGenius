@@ -64,3 +64,15 @@ def test_mixed_and_ownership(client):
     assert client.get(url).status_code == 404
     assert client.get("/interviews").json() == []
     assert submit(1, "Someone else's answer").status_code == 404
+
+
+def test_finish_and_retry(client, monkeypatch):
+    start = client.post("/interviews", json={"role": "Analyst", "max_followups": 0})
+    url = "/interviews/" + start.json()["id"]
+    assert client.post(url + "/finish", json={"turn_index": 1}).status_code == 422
+    body = dict(turn_index=1, answer="A weak answer")
+    with monkeypatch.context() as patch:
+        patch.setattr(graph, "ask", lambda *args: None)
+        assert client.post(url + "/answers", json=body).status_code == 503
+    assert client.post(url + "/answers", json=body).json()["current"]["number"] == 2
+    assert len(client.post(url + "/finish", json={"turn_index": 2}).json()["turns"]) == 1
