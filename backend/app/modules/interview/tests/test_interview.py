@@ -76,3 +76,20 @@ def test_finish_and_retry(client, monkeypatch):
         assert client.post(url + "/answers", json=body).status_code == 503
     assert client.post(url + "/answers", json=body).json()["current"]["number"] == 2
     assert len(client.post(url + "/finish", json={"turn_index": 2}).json()["turns"]) == 1
+
+
+def test_structured_question(monkeypatch):
+    import httpx
+    from app.core.config import settings
+
+    def respond(self, url, **kwargs):
+        assert kwargs["json"]["temperature"] == 0
+        message = {"content": '{"question":"What is a join?","topic":"SQL"}'}
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"choices": [{"message": message}]})
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "nvidia")
+    monkeypatch.setattr(settings, "NVIDIA_API_KEY", "test")
+    monkeypatch.setattr(httpx.Client, "post", respond)
+    result = graph.interview_graph.invoke({"setup": {"type": "technical"}, "turns": []})
+    assert result["current"]["question"] == "What is a join?"
