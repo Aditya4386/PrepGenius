@@ -31,4 +31,5 @@ def init_db():
     from app.modules.roadmap import models  # noqa: F401
     from app.modules.resume import models  # noqa: F401
     from app.modules.learning import models  # noqa: F401
+    from app.modules.interview import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
