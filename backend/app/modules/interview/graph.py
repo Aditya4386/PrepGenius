@@ -54,3 +54,34 @@ def evaluate(state: State):
         return {"repeat": True}
     turn = {**current, "answer": state["answer"], **grade(current["kind"], evaluation)}
     return {"turns": [*state["turns"], turn]}
+
+
+def follow_up(turn, setup):
+    return turn["follow_up"] < setup["max_followups"] and (
+        turn["score"] < 65 or turn["dimensions"]["completeness"] < 6
+    )
+
+
+def question(state: State):
+    setup, turns = state["setup"], state["turns"]
+    last = turns[-1] if turns else None
+    follow = last and follow_up(last, setup)
+    number = (last["number"] if last else 0) + (0 if follow else 1)
+    kind = setup["type"]
+    if kind == "mixed":
+        kind = "technical" if number % 2 else "hr"
+    instruction = (
+        "Ask a targeted follow-up on the last answer to clarify a missing point. "
+        if follow else "Ask a new question distinct from earlier questions. "
+    )
+    result = ask(
+        Question,
+        instruction + f"Ask one concise {kind} question at the requested difficulty. "
+        "For HR use behavioral scenarios. Return a short skill label as topic. "
+        "Do not reveal feedback, grades or solutions.",
+        dict(setup=setup, previous_questions=[t["question"] for t in turns],
+             last_turn=last if follow else None),
+    )
+    return {"current": dict(question=result.question, topic=last["topic"] if follow else result.topic,
+                            kind=kind, number=number, turn_index=len(turns) + 1,
+                            follow_up=last["follow_up"] + 1 if follow else 0)}
