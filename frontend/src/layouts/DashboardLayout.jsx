@@ -13,20 +13,20 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 
-export default function DashboardLayout({ children, activeTab = 'profile', studentId = 'Student' }) {
+export default function DashboardLayout({ children, activeTab = 'profile', onNavigate, studentId = 'Student' }) {
   const { student, logout } = useAuth();
   const navItems = [
-    { id: 'profile', label: 'Student Profile', icon: UserCheck, active: true, badge: 'Module 1 Active' },
+    { id: 'profile', label: 'Student Profile', icon: UserCheck, active: activeTab === 'profile', badge: 'Module 1' },
     { id: 'roadmap', label: 'Study Roadmap', icon: MapPin, disabled: true, badge: 'Module 2' },
     { id: 'resume', label: 'Resume Analyzer', icon: FileText, disabled: true, badge: 'Module 3' },
     { id: 'learning', label: 'Learning Assistant', icon: HelpCircle, disabled: true, badge: 'Module 4' },
-    { id: 'interview', label: 'Mock Interview', icon: Mic, disabled: true, badge: 'Module 5' },
+    { id: 'interview', label: 'Mock Interview', icon: Mic, active: activeTab === 'interview', badge: 'Module 5' },
   ];
 
   return (
-    <div className="min-h-screen flex bg-slate-950 text-slate-100">
+    <div className="min-h-screen flex flex-col md:flex-row bg-slate-950 text-slate-100">
       {/* Sidebar Navigation */}
-      <aside className="w-72 bg-slate-900/80 border-r border-slate-800/80 flex flex-col backdrop-blur-xl shrink-0">
+      <aside className="md:w-72 bg-slate-900/80 border-r border-slate-800/80 flex flex-col backdrop-blur-xl shrink-0">
         {/* Brand Header */}
         <div className="p-6 border-b border-slate-800/60 flex items-center space-x-3">
           <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-400 flex items-center justify-center shadow-lg shadow-blue-500/20">
@@ -48,13 +48,16 @@ export default function DashboardLayout({ children, activeTab = 'profile', stude
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
-              <div
+              <button
                 key={item.id}
+                disabled={item.disabled}
+                onClick={() => onNavigate(item.id)}
+                aria-current={item.active ? 'page' : undefined}
                 id={`nav-item-${item.id}`}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
                   item.active
                     ? 'bg-blue-600/15 text-blue-400 border border-blue-500/30 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 cursor-not-allowed opacity-60'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hidden md:disabled:flex'
                 }`}
               >
                 <div className="flex items-center space-x-3">
@@ -68,7 +71,7 @@ export default function DashboardLayout({ children, activeTab = 'profile', stude
                 }`}>
                   {item.badge}
                 </span>
-              </div>
+              </button>
             );
           })}
         </nav>
@@ -80,7 +83,7 @@ export default function DashboardLayout({ children, activeTab = 'profile', stude
         <header className="h-16 border-b border-slate-800/80 bg-slate-900/40 backdrop-blur-md px-8 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2">
             <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">
-              Module 1: Shared Student Profile
+              {activeTab === 'interview' ? 'Module 5 · Mock Interview' : 'Module 1: Shared Student Profile'}
             </span>
           </div>
 

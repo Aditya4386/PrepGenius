@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import DashboardLayout from './layouts/DashboardLayout';
 import ProfilePage from './pages/ProfilePage';
+import InterviewPage from './pages/InterviewPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import { Loader2 } from 'lucide-react';
 
 function AppContent() {
   const { student, isAuthenticated, loading } = useAuth();
+  const [tab, setTab] = useState('profile');
   const [authView, setAuthView] = useState('login'); // 'login' | 'register'
 
   // Loading Session State
@@ -31,10 +33,11 @@ function AppContent() {
   // Authenticated Student: Full access to PrepGenius features
   return (
     <DashboardLayout 
-      activeTab="profile" 
+      activeTab={tab}
+      onNavigate={setTab}
       studentId={student?.full_name || student?.email || 'Authenticated Student'}
     >
-      <ProfilePage />
+      {tab === 'interview' ? <InterviewPage key={student?.id} /> : <ProfilePage />}
     </DashboardLayout>
   );
 }
