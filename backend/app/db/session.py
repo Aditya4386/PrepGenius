@@ -1,35 +1,43 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
-from app.core.config import settings
-from app.db.base import Base
+import ssl
 
-# Create MySQL engine with connection pool recycling and ping verification
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import sessionmaker
+
+from app.core.config import settings
+
+
+def connection_options():
+    url = make_url(settings.get_database_url())
+    if url.get_backend_name() == "sqlite":
+        return {"check_same_thread": False}
+    args = {"connect_timeout": 10, "read_timeout": 30, "write_timeout": 30}
+    if settings.DATABASE_TLS or (url.host or "").endswith(".tidbcloud.com"):
+        args["ssl"] = ssl.create_default_context(cafile=settings.DATABASE_CA)
+    return args
+
+
 engine = create_engine(
     settings.get_database_url(),
     pool_pre_ping=True,
-    pool_recycle=3600,
-    pool_size=10,
-    max_overflow=20,
+    pool_recycle=1800,
+    hide_parameters=True,
+    connect_args=connection_options(),
 )
-
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+SessionLocal = sessionmaker(autoflush=False, bind=engine)
 
 
 def get_db():
-    """FastAPI Dependency for database session injection with proper closing."""
-    db = SessionLocal()
-    try:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
 
 
-def init_db():
-    """Initializes database tables defined in models."""
-    # Import all models to ensure they are registered with Base.metadata
-    from app.modules.profile import models  # noqa: F401
-    from app.modules.roadmap import models  # noqa: F401
-    from app.modules.resume import models  # noqa: F401
-    from app.modules.learning import models  # noqa: F401
-    from app.modules.interview import models  # noqa: F401
-    Base.metadata.create_all(bind=engine)
+def register_models():
+    from app.modules.dashboard import models as dashboard
+    from app.modules.interview import models as interview
+    from app.modules.learning import models as learning
+    from app.modules.profile import models as profile
+    from app.modules.resume import models as resume
+    from app.modules.roadmap import models as roadmap
+
+    return profile, roadmap, resume, learning, interview, dashboard

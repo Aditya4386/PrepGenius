@@ -7,18 +7,20 @@ Uses TiDB VECTOR(384) column with cosine distance index.
 
 import uuid
 from datetime import datetime, timezone
+
 from sqlalchemy import (
-    Column,
-    String,
-    DateTime,
-    Integer,
-    Text,
     JSON,
+    Boolean,
+    Column,
+    DateTime,
     ForeignKey,
     Index,
-    func,
+    Integer,
+    String,
+    Text,
 )
 from sqlalchemy.orm import relationship
+
 from app.db.base import Base
 
 
@@ -63,9 +65,7 @@ class KBChunk(Base):
 
     document = relationship("KBDocument", back_populates="chunks")
 
-    __table_args__ = (
-        Index("ix_kb_chunk_document_index", "document_id", "chunk_index"),
-    )
+    __table_args__ = (Index("ix_kb_chunk_document_index", "document_id", "chunk_index"),)
 
 
 class LearningQuery(Base):
@@ -82,10 +82,11 @@ class LearningQuery(Base):
     route = Column(String(20), nullable=False)  # knowledge_base, web, direct
     grounding = Column(String(20), nullable=False)  # knowledge_base, web, none
     verified = Column(String(10), nullable=False)  # true, false
+    insufficient_evidence = Column(Boolean, default=False, nullable=False)
+    model = Column(String(100))
+    prompt_version = Column(String(50))
     answer = Column(Text, nullable=False)
     citations = Column(JSON, nullable=True, default=list)
     created_at = Column(DateTime, default=utc_now, nullable=False)
 
-    __table_args__ = (
-        Index("ix_learning_query_student_created", "student_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_learning_query_student_created", "student_id", "created_at"),)

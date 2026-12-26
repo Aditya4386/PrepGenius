@@ -1,18 +1,13 @@
-import sys
 import os
+import sys
 
 # Add backend directory to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-import json
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from app.core.config import settings
+from app.db.session import SessionLocal
 from app.modules.profile.models import Student, StudentProfile
 
-engine = create_engine(settings.get_database_url())
-Session = sessionmaker(bind=engine)
-db = Session()
+db = SessionLocal()
 
 
 def print_divider(title: str):
@@ -43,7 +38,9 @@ def view_all():
     for idx, p in enumerate(profiles, start=1):
         # Find associated student
         student = db.query(Student).filter(Student.id == p.student_id).first()
-        student_label = f"{student.full_name} ({student.email})" if student and student.full_name else p.student_id
+        student_label = (
+            f"{student.full_name} ({student.email})" if student and student.full_name else p.student_id
+        )
 
         print(f"\n--- [{idx}] Student: {student_label} ---")
         print(f"  * Student ID         : {p.student_id}")
@@ -51,7 +48,9 @@ def view_all():
         print(f"  * Company Category   : {p.company_type or 'Not Selected'}")
         print(f"  * Weekly Study Hours : {p.weekly_study_hours} hrs/week")
         print(f"  * Target Deadline    : {p.preparation_deadline or 'Unspecified (12 weeks default)'}")
-        print(f"  * Target Companies   : {', '.join(p.target_companies) if p.target_companies else 'None'}")
+        print(
+            f"  * Target Companies   : {', '.join(p.target_companies) if p.target_companies else 'None'}"
+        )
         print(f"  * Career Goal        : {p.career_goal or 'None'}")
 
         # Skills

@@ -6,18 +6,18 @@ Matches the database design in docs/PrepGenius_Roadmap_v2.md §17.
 
 import uuid
 from datetime import datetime, timezone
+
 from sqlalchemy import (
-    Column,
-    String,
-    DateTime,
-    Float,
-    Integer,
-    Text,
     JSON,
+    Column,
+    DateTime,
     ForeignKey,
     Index,
+    Integer,
+    String,
+    Text,
 )
-from sqlalchemy.orm import relationship
+
 from app.db.base import Base
 
 
@@ -49,9 +49,7 @@ class ResumeAnalysis(Base):
     model = Column(String(100), nullable=True)
     created_at = Column(DateTime, default=utc_now, nullable=False)
 
-    __table_args__ = (
-        Index("ix_resume_analysis_student_created", "student_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_resume_analysis_student_created", "student_id", "created_at"),)
 
 
 class ResumeBuilderSession(Base):
@@ -66,7 +64,12 @@ class ResumeBuilderSession(Base):
     )
     job_title = Column(String(255), nullable=False)
     job_description = Column(Text, nullable=False)
-    status = Column(String(20), nullable=False, default="in_progress")  # in_progress, completed, abandoned
+    status = Column(
+        String(20), nullable=False, default="in_progress"
+    )  # in_progress, completed, abandoned
+    version = Column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": version}
+    progress = Column(JSON, nullable=True, default=dict)
     current_section = Column(String(50), nullable=True)
     answers = Column(JSON, nullable=True, default=list)
     drafts = Column(JSON, nullable=True, default=list)
@@ -74,6 +77,4 @@ class ResumeBuilderSession(Base):
     created_at = Column(DateTime, default=utc_now, nullable=False)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
 
-    __table_args__ = (
-        Index("ix_resume_builder_student_status", "student_id", "status"),
-    )
+    __table_args__ = (Index("ix_resume_builder_student_status", "student_id", "status"),)

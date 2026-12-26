@@ -6,20 +6,22 @@ Matches the database design in docs/PrepGenius_Roadmap_v2.md §17.
 
 import uuid
 from datetime import datetime, timezone
+
 from sqlalchemy import (
+    JSON,
+    Boolean,
     Column,
-    String,
     DateTime,
     Float,
-    Integer,
-    Text,
-    JSON,
     ForeignKey,
-    Boolean,
-    UniqueConstraint,
     Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
+
 from app.db.base import Base
 
 
@@ -115,6 +117,7 @@ class RoadmapTask(Base):
     due_date = Column(DateTime, nullable=True)
     source = Column(String(20), nullable=False, default="generated")  # generated, interview, resume
 
+    __table_args__ = (Index("ix_task_roadmap_status", "roadmap_id", "status"),)
     phase = relationship("RoadmapPhase", back_populates="tasks")
 
 

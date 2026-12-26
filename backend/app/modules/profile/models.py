@@ -1,17 +1,19 @@
 import uuid
 from datetime import datetime, timezone
+
 from sqlalchemy import (
+    JSON,
+    Boolean,
     Column,
-    String,
+    Date,
     DateTime,
     Float,
-    Date,
-    Text,
-    JSON,
     ForeignKey,
-    Boolean,
+    String,
+    Text,
 )
 from sqlalchemy.orm import relationship
+
 from app.db.base import Base
 
 
