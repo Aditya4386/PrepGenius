@@ -4,9 +4,8 @@ citations.py — Citation building for learning assistant answers.
 Builds citations from actual retrieved evidence metadata, never from LLM text.
 """
 
-import json
-from typing import List, Dict, Any, Optional
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -51,13 +50,15 @@ def build_citations_from_kb(
         if source_url:
             seen_urls.add(source_url)
 
-        citations.append(Citation(
-            index=len(citations) + 1,
-            title=doc_title,
-            url=source_url or f"kb://chunk/{chunk.get('id', 'unknown')}",
-            page=page,
-            excerpt=excerpt,
-        ))
+        citations.append(
+            Citation(
+                index=len(citations) + 1,
+                title=doc_title,
+                url=source_url or f"kb://chunk/{chunk.get('id', 'unknown')}",
+                page=page,
+                excerpt=excerpt,
+            )
+        )
 
     return citations
 
@@ -79,13 +80,15 @@ def build_citations_from_web(
     citations = []
 
     for i, result in enumerate(web_results[:max_citations]):
-        citations.append(Citation(
-            index=i + 1,
-            title=result.get("title", "Web Source"),
-            url=result.get("url", ""),
-            page=None,
-            excerpt=result.get("content", "")[:300],
-        ))
+        citations.append(
+            Citation(
+                index=i + 1,
+                title=result.get("title", "Web Source"),
+                url=result.get("url", ""),
+                page=None,
+                excerpt=result.get("content", "")[:300],
+            )
+        )
 
     return citations
 

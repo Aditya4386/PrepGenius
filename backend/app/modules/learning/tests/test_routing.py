@@ -8,8 +8,9 @@ Run: uv run pytest app/modules/learning/tests/test_routing.py -v
 """
 
 import pytest
-from app.modules.learning.query_router import route_query, rule_based_route, RouteDecision
-from app.modules.learning.eval_questions import get_routing_test_set, get_questions_by_route
+
+from app.modules.learning.eval_questions import get_questions_by_route, get_routing_test_set
+from app.modules.learning.query_router import route_query, rule_based_route
 
 
 class TestRuleBasedRouting:
@@ -73,7 +74,9 @@ class TestFullRouting:
             if decision.route == "knowledge_base":
                 correct += 1
             else:
-                print(f"MISROUTED KB: '{q.question}' -> {decision.route} (conf: {decision.confidence:.2f})")
+                print(
+                    f"MISROUTED KB: '{q.question}' -> {decision.route} (conf: {decision.confidence:.2f})"
+                )
 
         accuracy = correct / total
         print(f"\nKB Routing Accuracy: {correct}/{total} = {accuracy:.1%}")
@@ -90,7 +93,9 @@ class TestFullRouting:
             if decision.route == "web":
                 correct += 1
             else:
-                print(f"MISROUTED WEB: '{q.question}' -> {decision.route} (conf: {decision.confidence:.2f})")
+                print(
+                    f"MISROUTED WEB: '{q.question}' -> {decision.route} (conf: {decision.confidence:.2f})"
+                )
 
         accuracy = correct / total
         print(f"\nWeb Routing Accuracy: {correct}/{total} = {accuracy:.1%}")
@@ -107,7 +112,9 @@ class TestFullRouting:
             if decision.route == "direct":
                 correct += 1
             else:
-                print(f"MISROUTED DIRECT: '{q.question}' -> {decision.route} (conf: {decision.confidence:.2f})")
+                print(
+                    f"MISROUTED DIRECT: '{q.question}' -> {decision.route} (conf: {decision.confidence:.2f})"
+                )
 
         accuracy = correct / total
         print(f"\nDirect Routing Accuracy: {correct}/{total} = {accuracy:.1%}")

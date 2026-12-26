@@ -11,20 +11,23 @@ Tests the individual components of the RAG pipeline:
 Run: uv run pytest app/modules/learning/tests/test_rag_evaluation.py -v
 """
 
-import pytest
-from unittest.mock import patch, MagicMock
-from typing import List, Dict, Any
+from unittest.mock import MagicMock
 
-from app.modules.learning.eval_questions import get_rag_test_set, EvalQuestion
-from app.modules.learning.schemas import LearningResponse, Citation
-from app.modules.learning.citations import build_citations, build_citations_from_kb, build_citations_from_web
-from app.modules.learning.query_router import route_query, rule_based_route, RouteDecision
-from app.modules.learning.retrieval import vector_search, fallback_vector_search
-from app.modules.learning.graph import LearningState, Evidence
+import pytest
+
+from app.modules.learning.citations import (
+    build_citations_from_kb,
+    build_citations_from_web,
+)
+from app.modules.learning.graph import Evidence, LearningState
+from app.modules.learning.query_router import RouteDecision, route_query, rule_based_route
+from app.modules.learning.retrieval import fallback_vector_search
+from app.modules.learning.schemas import Citation, LearningResponse
 
 
 class MockDB:
     """Mock database session for testing."""
+
     def __init__(self):
         self.queries = []
 
@@ -98,15 +101,17 @@ class TestCitationBuilding:
 
     def test_build_citations_from_kb(self):
         """Test building citations from knowledge base chunks."""
-        chunks = [{
-            "id": "chunk-1",
-            "document_title": "Data Structures Fundamentals",
-            "source_url": "kb://data-structures-fundamentals",
-            "page": 15,
-            "text": "A stack follows LIFO principle...",
-        }]
+        chunks = [
+            {
+                "id": "chunk-1",
+                "document_title": "Data Structures Fundamentals",
+                "source_url": "kb://data-structures-fundamentals",
+                "page": 15,
+                "text": "A stack follows LIFO principle...",
+            }
+        ]
         citations = build_citations_from_kb(chunks, max_citations=5)
-        
+
         assert len(citations) == 1
         assert citations[0].index == 1
         assert citations[0].title == "Data Structures Fundamentals"
@@ -116,14 +121,16 @@ class TestCitationBuilding:
 
     def test_build_citations_from_web(self):
         """Test building citations from web search results."""
-        web_results = [{
-            "title": "Python 3.13 Released",
-            "url": "https://python.org/3.13",
-            "content": "Python 3.13 was released in October 2024...",
-            "score": 0.9,
-        }]
+        web_results = [
+            {
+                "title": "Python 3.13 Released",
+                "url": "https://python.org/3.13",
+                "content": "Python 3.13 was released in October 2024...",
+                "score": 0.9,
+            }
+        ]
         citations = build_citations_from_web(web_results, max_citations=5)
-        
+
         assert len(citations) == 1
         assert citations[0].index == 1
         assert citations[0].title == "Python 3.13 Released"
@@ -132,8 +139,20 @@ class TestCitationBuilding:
     def test_build_citations_deduplication(self):
         """Test that citations are deduplicated by URL."""
         chunks = [
-            {"id": "1", "document_title": "Doc A", "source_url": "http://example.com", "page": 1, "text": "Text 1"},
-            {"id": "2", "document_title": "Doc B", "source_url": "http://example.com", "page": 2, "text": "Text 2"},  # Same URL
+            {
+                "id": "1",
+                "document_title": "Doc A",
+                "source_url": "http://example.com",
+                "page": 1,
+                "text": "Text 1",
+            },
+            {
+                "id": "2",
+                "document_title": "Doc B",
+                "source_url": "http://example.com",
+                "page": 2,
+                "text": "Text 2",
+            },  # Same URL
         ]
         citations = build_citations_from_kb(chunks, max_citations=5)
         assert len(citations) == 1  # Should deduplicate
@@ -144,7 +163,9 @@ class TestCitationSchema:
 
     def test_citation_structure(self):
         """Test Citation model has all required fields."""
-        cit = Citation(index=1, title="Test Doc", url="https://example.com", page=5, excerpt="Test excerpt")
+        cit = Citation(
+            index=1, title="Test Doc", url="https://example.com", page=5, excerpt="Test excerpt"
+        )
         assert cit.index == 1
         assert cit.title == "Test Doc"
         assert cit.url == "https://example.com"
@@ -266,7 +287,6 @@ class TestRetrievalFallback:
 
     def test_fallback_vector_search_empty(self):
         """Test fallback returns empty when no chunks."""
-        from unittest.mock import MagicMock
         from sqlalchemy.orm import Session
 
         mock_db = MagicMock(spec=Session)

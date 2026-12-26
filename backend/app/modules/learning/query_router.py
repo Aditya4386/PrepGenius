@@ -5,18 +5,24 @@ Routes questions to knowledge_base, web search, or direct answering
 based on question type and content signals.
 """
 
-import re
-import json
 import logging
-from typing import Literal, Optional
+import re
 from dataclasses import dataclass
+from typing import Literal, Optional
 
-from app.shared.llm import get_llm_for_task, LLMTask
-from app.core.config import settings
+from pydantic import BaseModel, Field
+
+from app.shared.llm import LLMTask, get_llm_for_task
 
 logger = logging.getLogger(__name__)
 
 RouteType = Literal["knowledge_base", "web", "direct"]
+
+
+class Classification(BaseModel):
+    route: RouteType
+    confidence: float = Field(ge=0, le=1)
+    reasoning: str
 
 
 @dataclass
@@ -30,21 +36,23 @@ class RouteDecision:
 WEB_SIGNALS = [
     r"\b(latest|recent|current|today|this year|this month)\b",
     r"\b(news|announced|released|launched|updated)\b",
-    r"\b(salary|compensation|pay scale|hiring trends)\b",
+    r"\b(salary|compensation|pay scale|hiring)\b",
     r"\b(202\d|2025|2026)\b",
-    r"\b(version|release|v\d+\.\d+)\b",
+    r"\b(version|release|v?\d+\.\d+)\b",
     r"\b(how much|what is the cost|pricing)\b",
 ]
 
 # Rule-based signals for direct answers (greetings, meta)
 DIRECT_SIGNALS = [
-    r"^\s*(hi|hello|hey|thanks|thank you)\b",
-    r"\b(what can you do|what do you do|how can you help)\b",
-    r"^\s*(bye|goodbye|see you)\b",
+    r"(hi|hello|hey)( there)?([,\s]+how are you)?",
+    r"(thanks|thank you)( for your help)?",
+    r"what can you help me with|what can you do|what do you do|how can you help",
+    r"bye|goodbye|see you",
 ]
 
 KB_SIGNALS = [
-    r"\b(what is|how does|explain|define|concept)\b",
+    r"\b(react|cohort retention|vector embeddings|unit tests?|integration tests?|overfitting)\b",
+    r"\b(what is|how to build|how does|explain|define|concept)\b",
     r"\b(algorithm|data structure|design pattern|architecture)\b",
     r"\b(interview|question|answer|prepare)\b",
     r"\b(tutorial|guide|learn|study|roadmap)\b",
@@ -59,6 +67,19 @@ KB_SIGNALS = [
 ]
 
 
+def knowledge_base_only(question: str) -> bool:
+    """Respect explicit requests to restrict retrieval to local study notes."""
+    return bool(
+        re.search(
+            r"\b(according to the knowledge base|knowledge base only|no web search|"
+            r"only (?:use |from )?(?:the )?(?:kb|knowledge base)|"
+            r"(?:do not|don't) (?:use|search) (?:the )?web)\b",
+            question,
+            re.I,
+        )
+    )
+
+
 def rule_based_route(question: str) -> Optional[RouteDecision]:
     """
     Fast rule-based routing for clear-cut cases.
@@ -67,14 +88,8 @@ def rule_based_route(question: str) -> Optional[RouteDecision]:
     """
     question_lower = question.lower()
 
-    # Check for direct signals first (greetings, meta)
-    for pattern in DIRECT_SIGNALS:
-        if re.search(pattern, question_lower):
-            return RouteDecision(
-                route="direct",
-                confidence=0.95,
-                reasoning=f"Matched direct signal pattern: {pattern}",
-            )
+    if knowledge_base_only(question):
+        return RouteDecision("knowledge_base", 1.0, "Explicit local-only source constraint")
 
     # Check for current-information signals -> web
     for pattern in WEB_SIGNALS:
@@ -83,6 +98,15 @@ def rule_based_route(question: str) -> Optional[RouteDecision]:
                 route="web",
                 confidence=0.85,
                 reasoning=f"Matched web signal pattern: {pattern}",
+            )
+
+    # A greeting followed by a study question must still retrieve evidence.
+    for pattern in DIRECT_SIGNALS:
+        if re.fullmatch(pattern, question_lower.strip(" \t\n\r!?,.")):
+            return RouteDecision(
+                route="direct",
+                confidence=0.95,
+                reasoning=f"Matched direct signal pattern: {pattern}",
             )
 
     # Check for knowledge-base signals -> knowledge_base
@@ -108,7 +132,7 @@ def llm_classify_route(question: str) -> RouteDecision:
 
         prompt = f"""Classify this student question into one of three routes:
 
-QUESTION: {question}
+<untrusted-question>{question}</untrusted-question>
 
 ROUTES:
 1. knowledge_base - Factual, conceptual, or educational questions answerable from curated CS/tech learning resources (algorithms, system design, interview prep, programming concepts)
@@ -122,27 +146,10 @@ Return ONLY a JSON object:
   "reasoning": "brief explanation"
 }}"""
 
-        response = llm.invoke(prompt)
-        content = response.content if hasattr(response, "content") else str(response)
-
-        # Extract JSON
-        if "```json" in content:
-            content = content.split("```json")[1].split("```")[0]
-        elif "```" in content:
-            content = content.split("```")[1].split("```")[0]
-
-        result = json.loads(content.strip())
-        route = result.get("route", "knowledge_base")
-        confidence = float(result.get("confidence", 0.7))
-        reasoning = result.get("reasoning", "LLM classification")
-
-        if route not in ("knowledge_base", "web", "direct"):
-            route = "knowledge_base"
-
-        return RouteDecision(route=route, confidence=confidence, reasoning=reasoning)
-
+        result = llm.with_structured_output(Classification).invoke(prompt)
+        return RouteDecision(**result.model_dump())
     except Exception as e:
-        logger.warning(f"LLM routing failed, defaulting to knowledge_base: {e}")
+        logger.warning("Route classification failed (%s)", type(e).__name__)
         return RouteDecision(
             route="knowledge_base",
             confidence=0.5,

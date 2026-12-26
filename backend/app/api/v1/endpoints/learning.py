@@ -2,16 +2,17 @@
 learning.py — API routes for Learning Assistant (RAG + Web Search).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_student_id
 from app.db.session import get_db
+from app.modules.learning.models import LearningQuery
 from app.modules.learning.schemas import (
     LearningAskRequest,
-    LearningResponse,
     LearningHistoryResponse,
     LearningQueryResponse,
+    LearningResponse,
 )
 from app.modules.learning.service import (
     ask_question,
@@ -37,18 +38,7 @@ def ask_learning_question(
     student_id: str = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
-    try:
-        return ask_question(db, student_id, request.question)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        # Log the actual error for debugging
-        import logging
-        logging.getLogger(__name__).error(f"Learning ask failed: {e}")
-        raise HTTPException(
-            status_code=503,
-            detail="The learning assistant is temporarily unavailable. Please try again later.",
-        )
+    return ask_question(db, student_id, request.question)
 
 
 @router.get(
@@ -58,13 +48,16 @@ def ask_learning_question(
     description="Retrieve past questions and answers for the authenticated student.",
 )
 def get_learning_history_endpoint(
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     student_id: str = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
     queries = get_learning_history(db, student_id, limit, offset)
-    return {"queries": queries, "total": len(queries)}
+    return {
+        "queries": queries,
+        "total": db.query(LearningQuery).filter_by(student_id=student_id).count(),
+    }
 
 
 @router.get(

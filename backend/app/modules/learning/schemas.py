@@ -2,12 +2,14 @@
 schemas.py — Pydantic schemas for Learning Assistant module.
 """
 
-from typing import List, Optional, Literal
-from pydantic import BaseModel, Field
 from datetime import datetime
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field
 
 
 class LearningAskRequest(BaseModel):
+    model_config = {"str_strip_whitespace": True}
     question: str = Field(..., min_length=1, max_length=2000, description="Student's question")
 
 
@@ -15,8 +17,12 @@ class Citation(BaseModel):
     index: int
     title: str
     url: str
+    source: Literal["knowledge_base", "web"] | None = None
     page: Optional[int] = None
     excerpt: Optional[str] = None
+    document_id: str | None = None
+    version: str | None = None
+    license: str | None = None
 
 
 class LearningResponse(BaseModel):
@@ -30,6 +36,7 @@ class LearningResponse(BaseModel):
 
 class LearningQueryResponse(BaseModel):
     id: str
+    insufficient_evidence: bool = False
     student_id: str
     question: str
     route: str
