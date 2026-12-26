@@ -2,20 +2,19 @@
 test_retry_behavior.py — Unit tests for centralized retry behavior.
 """
 
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock, AsyncMock
-from langchain_core.messages import HumanMessage, AIMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
-from langchain_core.runnables import Runnable
+from langchain_core.messages import HumanMessage
 
 from app.shared.llm import (
-    get_llm_for_task,
+    LLMError,
     LLMTask,
     NVIDIAChatModel,
     _make_runnable_with_retry,
     _should_retry_exception,
+    get_llm_for_task,
 )
-from app.shared.llm import LLMError, LLMConfigError
 
 
 class TestRetryBehavior:
@@ -24,6 +23,7 @@ class TestRetryBehavior:
     def test_should_retry_on_rate_limit(self):
         """Test that 429 rate limit errors are retried."""
         import httpx
+
         request = httpx.Request("POST", "https://api.nvidia.com/v1/chat/completions")
         response = httpx.Response(429, request=request, headers={"retry-after": "5"})
         exc = httpx.HTTPStatusError("Rate limited", request=request, response=response)
@@ -32,6 +32,7 @@ class TestRetryBehavior:
     def test_should_retry_on_5xx(self):
         """Test that 5xx server errors are retried."""
         import httpx
+
         request = httpx.Request("POST", "https://api.nvidia.com/v1/chat/completions")
         response = httpx.Response(500, request=request)
         exc = httpx.HTTPStatusError("Internal Server Error", request=request, response=response)
@@ -40,6 +41,7 @@ class TestRetryBehavior:
     def test_should_not_retry_on_401(self):
         """Test that authentication errors are not retried."""
         import httpx
+
         request = httpx.Request("POST", "https://api.nvidia.com/v1/chat/completions")
         response = httpx.Response(401, request=request)
         exc = httpx.HTTPStatusError("Unauthorized", request=request, response=response)
@@ -48,6 +50,7 @@ class TestRetryBehavior:
     def test_should_not_retry_on_400(self):
         """Test that bad request errors are not retried."""
         import httpx
+
         request = httpx.Request("POST", "https://api.nvidia.com/v1/chat/completions")
         response = httpx.Response(400, request=request)
         exc = httpx.HTTPStatusError("Bad Request", request=request, response=response)
@@ -56,18 +59,21 @@ class TestRetryBehavior:
     def test_should_retry_on_timeout(self):
         """Test that timeouts are retried."""
         import httpx
+
         exc = httpx.TimeoutException("Request timed out")
         assert _should_retry_exception(exc) is True
 
     def test_should_retry_on_connection_error(self):
         """Test that connection errors are retried."""
         import httpx
+
         exc = httpx.ConnectError("Connection refused")
         assert _should_retry_exception(exc) is True
 
     def test_should_retry_on_groq_rate_limit(self):
         """Test that Groq rate limit errors are retried."""
         import groq
+
         mock_response = MagicMock()
         mock_response.status_code = 429
         exc = groq.RateLimitError("Rate limited", response=mock_response, body={"error": "rate limited"})
@@ -76,25 +82,34 @@ class TestRetryBehavior:
     def test_should_retry_on_groq_server_error(self):
         """Test that Groq 5xx errors are retried."""
         import groq
+
         mock_response = MagicMock()
         mock_response.status_code = 500
-        exc = groq.InternalServerError("Server error", response=mock_response, body={"error": "server error"})
+        exc = groq.InternalServerError(
+            "Server error", response=mock_response, body={"error": "server error"}
+        )
         assert _should_retry_exception(exc) is True
 
     def test_should_not_retry_on_groq_auth_error(self):
         """Test that Groq auth errors are not retried."""
         import groq
+
         mock_response = MagicMock()
         mock_response.status_code = 401
-        exc = groq.AuthenticationError("Invalid API key", response=mock_response, body={"error": "auth error"})
+        exc = groq.AuthenticationError(
+            "Invalid API key", response=mock_response, body={"error": "auth error"}
+        )
         assert _should_retry_exception(exc) is False
 
     def test_should_not_retry_on_groq_bad_request(self):
         """Test that Groq bad request errors are not retried."""
         import groq
+
         mock_response = MagicMock()
         mock_response.status_code = 400
-        exc = groq.BadRequestError("Invalid request", response=mock_response, body={"error": "bad request"})
+        exc = groq.BadRequestError(
+            "Invalid request", response=mock_response, body={"error": "bad request"}
+        )
         assert _should_retry_exception(exc) is False
 
 
@@ -132,6 +147,7 @@ class TestNVIDIAChatModelRetry:
     def test_rate_limit_raises_httpx_error(self, mock_post, nvidia_model):
         """Test that 429 responses raise HTTPStatusError with retry-after."""
         import httpx
+
         mock_response = MagicMock()
         mock_response.status_code = 429
         mock_response.headers = {"retry-after": "5"}
@@ -186,10 +202,9 @@ class TestRunnableRetryWrapper:
             timeout=10,
             max_retries=0,
         )
-        
+
         wrapped = _make_runnable_with_retry(model)
 
-        from langchain_core.runnables.retry import RunnableRetry
         assert isinstance(wrapped, RunnableRetry)
 
     def test_retry_config_parameters(self):
@@ -203,7 +218,7 @@ class TestRunnableRetryWrapper:
             timeout=10,
             max_retries=0,
         )
-        
+
         wrapped = _make_runnable_with_retry(model)
 
         assert wrapped.max_attempt_number == 3
@@ -213,8 +228,8 @@ class TestRunnableRetryWrapper:
 
     def test_retry_exception_types(self):
         """Test that retry is configured for correct exception types."""
-        import httpx
         import groq
+        import httpx
 
         model = NVIDIAChatModel(
             model_name="test",
@@ -225,7 +240,7 @@ class TestRunnableRetryWrapper:
             timeout=10,
             max_retries=0,
         )
-        
+
         wrapped = _make_runnable_with_retry(model)
 
         exception_types = wrapped.retry_exception_types
@@ -249,7 +264,6 @@ class TestGetLLMForTask:
         llm = get_llm_for_task(LLMTask.RESUME_SECTION_ANALYSIS)
 
         # Should be wrapped with retry
-        from langchain_core.runnables.retry import RunnableRetry
         assert isinstance(llm, RunnableRetry)
 
     def test_get_llm_for_task_groq_returns_wrapped_model(self):
@@ -258,7 +272,6 @@ class TestGetLLMForTask:
 
         llm = get_llm_for_task(LLMTask.RESUME_SECTION_ANALYSIS)
 
-        from langchain_core.runnables.retry import RunnableRetry
         assert isinstance(llm, RunnableRetry)
 
 
@@ -274,9 +287,7 @@ class TestRetryIntegration:
         mock_response_500 = MagicMock()
         mock_response_500.status_code = 500
         mock_response_500.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "Internal Server Error", 
-            request=MagicMock(), 
-            response=MagicMock(status_code=500)
+            "Internal Server Error", request=MagicMock(), response=MagicMock(status_code=500)
         )
 
         mock_response_200 = MagicMock()
@@ -288,6 +299,7 @@ class TestRetryIntegration:
         mock_post.side_effect = [mock_response_500, mock_response_200]
 
         from app.shared.llm import NVIDIAChatModel
+
         model = NVIDIAChatModel(
             model_name="test",
             api_key="test",
@@ -300,6 +312,7 @@ class TestRetryIntegration:
 
         # The model itself doesn't retry, but the wrapper should
         from app.shared.llm import _make_runnable_with_retry
+
         wrapped = _make_runnable_with_retry(model)
 
         response = wrapped.invoke([HumanMessage(content="Test")])
@@ -315,13 +328,12 @@ class TestRetryIntegration:
         mock_response = MagicMock()
         mock_response.status_code = 500
         mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "Internal Server Error", 
-            request=MagicMock(), 
-            response=MagicMock(status_code=500)
+            "Internal Server Error", request=MagicMock(), response=MagicMock(status_code=500)
         )
         mock_post.return_value = mock_response
 
         from app.shared.llm import NVIDIAChatModel
+
         model = NVIDIAChatModel(
             model_name="test",
             api_key="test",
@@ -333,6 +345,7 @@ class TestRetryIntegration:
         )
 
         from app.shared.llm import _make_runnable_with_retry
+
         wrapped = _make_runnable_with_retry(model)
 
         with pytest.raises(httpx.HTTPStatusError):
@@ -340,6 +353,29 @@ class TestRetryIntegration:
 
         # Should have been called 3 times (max_attempt_number=3 means 3 total attempts)
         assert mock_post.call_count == 3
+
+
+def test_timeout_fails_over_immediately_and_records_actual_provider(monkeypatch):
+    import httpx
+    from langchain_core.messages import AIMessage
+    from langchain_core.runnables import RunnableLambda
+
+    from app.shared import llm
+
+    monkeypatch.setattr(llm.settings, "GROQ_API_KEY", "test-only")
+    fallback = RunnableLambda(lambda x: AIMessage(content="ok"))
+    fallback.model_name = "test-groq"
+    monkeypatch.setattr(llm, "groq_model", lambda *a: fallback)
+    calls = []
+    reset = llm.model_trace.set(calls)
+    try:
+        with patch("httpx.Client.post", side_effect=httpx.ReadTimeout("timeout")) as post:
+            model = llm._make_runnable_with_retry(llm.NVIDIAChatModel(api_key="test"))
+            assert model.invoke("practice").content == "ok"
+        assert post.call_count == 1
+        assert calls == ["test-groq"]
+    finally:
+        llm.model_trace.reset(reset)
 
 
 if __name__ == "__main__":
