@@ -34,6 +34,8 @@ dependencies = [
     "tavily-python>=0.3.0",
     "reportlab>=4.0.0",
     "slowapi>=0.1.9",
+    "sentry-sdk>=2,<3",
+    "limits>=3",
 ]
 
 [project.optional-dependencies]
@@ -46,3 +48,13 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]
+
+[tool.ruff]
+line-length = 105
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E9","F","I"]
+
+[tool.setuptools.package-data]
+"app.modules.roadmap" = ["role_templates/*.json"]
