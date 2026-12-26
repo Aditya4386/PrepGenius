@@ -2,93 +2,101 @@
 test_roadmap.py — Integration tests for roadmap endpoints.
 """
 
-import pytest
-from unittest.mock import patch, MagicMock
 import json
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 
 def make_mock_roadmap_llm():
     """Mock LLM responses for roadmap graph nodes."""
+
     def mock_invoke(prompt):
         mock_response = MagicMock()
         if "Skills Gap Analyst" in prompt:
-            mock_response.content = json.dumps({
-                "critical_gaps": ["Docker", "Kubernetes", "AWS"],
-                "moderate_gaps": ["System Design"],
-                "strengths": ["Python", "FastAPI", "SQL"],
-                "priority_topics": ["Containerization", "Cloud Basics", "System Design"]
-            })
+            mock_response.content = json.dumps(
+                {
+                    "critical_gaps": ["Docker", "Kubernetes", "AWS"],
+                    "moderate_gaps": ["System Design"],
+                    "strengths": ["Python", "FastAPI", "SQL"],
+                    "priority_topics": ["Containerization", "Cloud Basics", "System Design"],
+                }
+            )
         elif "Career Coach and Technical Curriculum Designer" in prompt:
-            mock_response.content = json.dumps({
-                "title": "Backend Developer Preparation",
-                "target_role": "Backend Developer",
-                "phases": [
-                    {
-                        "name": "Core Foundations",
-                        "position": 1,
-                        "description": "Build strong fundamentals",
-                        "tasks": [
-                            {
-                                "title": "Master Python Advanced Concepts",
-                                "estimated_hours": 8,
-                                "success_criteria": "Complete advanced Python course and build a CLI tool",
-                                "topic_tags": ["python", "advanced"],
-                                "position": 1
-                            },
-                            {
-                                "title": "SQL Deep Dive",
-                                "estimated_hours": 6,
-                                "success_criteria": "Solve 50 LeetCode SQL problems",
-                                "topic_tags": ["sql", "database"],
-                                "position": 2
-                            },
-                        ]
-                    },
-                    {
-                        "name": "Backend Specialization",
-                        "position": 2,
-                        "description": "Backend-specific skills",
-                        "tasks": [
-                            {
-                                "title": "FastAPI Mastery",
-                                "estimated_hours": 10,
-                                "success_criteria": "Build and deploy a production-ready API",
-                                "topic_tags": ["fastapi", "api"],
-                                "position": 1
-                            },
-                            {
-                                "title": "Docker & Containerization",
-                                "estimated_hours": 8,
-                                "success_criteria": "Containerize 3 applications",
-                                "topic_tags": ["docker", "devops"],
-                                "position": 2
-                            },
-                        ]
-                    },
-                ]
-            })
+            mock_response.content = json.dumps(
+                {
+                    "title": "Backend Developer Preparation",
+                    "target_role": "Backend Developer",
+                    "phases": [
+                        {
+                            "name": "Core Foundations",
+                            "position": 1,
+                            "description": "Build strong fundamentals",
+                            "tasks": [
+                                {
+                                    "title": "Master Python Advanced Concepts",
+                                    "estimated_hours": 8,
+                                    "success_criteria": "Complete advanced Python course and build a CLI tool",
+                                    "topic_tags": ["python", "advanced"],
+                                    "position": 1,
+                                },
+                                {
+                                    "title": "SQL Deep Dive",
+                                    "estimated_hours": 6,
+                                    "success_criteria": "Solve 50 LeetCode SQL problems",
+                                    "topic_tags": ["sql", "database"],
+                                    "position": 2,
+                                },
+                            ],
+                        },
+                        {
+                            "name": "Backend Specialization",
+                            "position": 2,
+                            "description": "Backend-specific skills",
+                            "tasks": [
+                                {
+                                    "title": "FastAPI Mastery",
+                                    "estimated_hours": 10,
+                                    "success_criteria": "Build and deploy a production-ready API",
+                                    "topic_tags": ["fastapi", "api"],
+                                    "position": 1,
+                                },
+                                {
+                                    "title": "Docker & Containerization",
+                                    "estimated_hours": 8,
+                                    "success_criteria": "Containerize 3 applications",
+                                    "topic_tags": ["docker", "devops"],
+                                    "position": 2,
+                                },
+                            ],
+                        },
+                    ],
+                }
+            )
         elif "The previous roadmap had feasibility violations" in prompt:
             # Repair prompt - return fixed version
-            mock_response.content = json.dumps({
-                "title": "Backend Developer Preparation",
-                "target_role": "Backend Developer",
-                "phases": [
-                    {
-                        "name": "Core Foundations",
-                        "position": 1,
-                        "description": "Build strong fundamentals",
-                        "tasks": [
-                            {
-                                "title": "Master Python Advanced Concepts",
-                                "estimated_hours": 6,
-                                "success_criteria": "Complete advanced Python course and build a CLI tool",
-                                "topic_tags": ["python", "advanced"],
-                                "position": 1
-                            },
-                        ]
-                    },
-                ]
-            })
+            mock_response.content = json.dumps(
+                {
+                    "title": "Backend Developer Preparation",
+                    "target_role": "Backend Developer",
+                    "phases": [
+                        {
+                            "name": "Core Foundations",
+                            "position": 1,
+                            "description": "Build strong fundamentals",
+                            "tasks": [
+                                {
+                                    "title": "Master Python Advanced Concepts",
+                                    "estimated_hours": 6,
+                                    "success_criteria": "Complete advanced Python course and build a CLI tool",
+                                    "topic_tags": ["python", "advanced"],
+                                    "position": 1,
+                                },
+                            ],
+                        },
+                    ],
+                }
+            )
         else:
             mock_response.content = "{}"
         return mock_response
@@ -101,7 +109,7 @@ def make_mock_roadmap_llm():
 class TestRoadmapGeneration:
     """Integration tests for roadmap generation."""
 
-    @patch("app.modules.roadmap.graph.get_llm")
+    @patch("app.modules.roadmap.graph.get_llm_for_task")
     def test_generate_roadmap(self, mock_get_llm, client, mock_student_id):
         """Test generating a new roadmap."""
         mock_get_llm.return_value = make_mock_roadmap_llm()
@@ -118,7 +126,7 @@ class TestRoadmapGeneration:
         # Might fail if profile not set up, but endpoint should handle gracefully
         assert response.status_code in [200, 400]
 
-    @patch("app.modules.roadmap.graph.get_llm")
+    @patch("app.modules.roadmap.graph.get_llm_for_task")
     def test_get_active_roadmap(self, mock_get_llm, client, mock_student_id):
         """Test getting active roadmap."""
         mock_get_llm.return_value = make_mock_roadmap_llm()
@@ -130,7 +138,7 @@ class TestRoadmapGeneration:
 
         assert response.status_code in [200, 404]
 
-    @patch("app.modules.roadmap.graph.get_llm")
+    @patch("app.modules.roadmap.graph.get_llm_for_task")
     def test_roadmap_generation_with_profile(self, mock_get_llm, client, mock_student_id):
         """Test roadmap generation with a complete profile."""
         mock_get_llm.return_value = make_mock_roadmap_llm()
@@ -142,9 +150,19 @@ class TestRoadmapGeneration:
                 "target_role": "Backend Developer",
                 "company_type": "product",
                 "weekly_study_hours": 10,
-                "skills": [{"name": "Python", "level": "advanced"}, {"name": "SQL", "level": "intermediate"}, {"name": "FastAPI", "level": "intermediate"}],
-                "education": [{"institution": "Test University", "degree": "B.Tech Computer Science", "year_of_completion": 2024}],
-                "preparation_deadline": "2026-12-31"
+                "skills": [
+                    {"name": "Python", "level": "advanced"},
+                    {"name": "SQL", "level": "intermediate"},
+                    {"name": "FastAPI", "level": "intermediate"},
+                ],
+                "education": [
+                    {
+                        "institution": "Test University",
+                        "degree": "B.Tech Computer Science",
+                        "year_of_completion": 2024,
+                    }
+                ],
+                "preparation_deadline": None,
             },
             headers={"Authorization": f"Bearer {mock_student_id}"},
         )
@@ -169,7 +187,7 @@ class TestRoadmapGeneration:
                 assert "estimated_hours" in task
                 assert 0.5 <= task["estimated_hours"] <= 8.0
 
-    @patch("app.modules.roadmap.graph.get_llm")
+    @patch("app.modules.roadmap.graph.get_llm_for_task")
     def test_generate_roadmap_without_profile_fails(self, mock_get_llm, client, mock_student_id):
         """Test roadmap generation fails without complete profile."""
         mock_get_llm.return_value = make_mock_roadmap_llm()
@@ -190,7 +208,7 @@ class TestRoadmapFeasibility:
 
     def test_hours_exceed_budget(self):
         """Test detection of hours exceeding budget."""
-        from app.modules.roadmap.feasibility import check_feasibility, FeasibilityViolation
+        from app.modules.roadmap.feasibility import check_feasibility
 
         roadmap_data = {
             "phases": [
@@ -198,9 +216,21 @@ class TestRoadmapFeasibility:
                     "name": "Phase 1",
                     "position": 1,
                     "tasks": [
-                        {"title": "Task 1", "estimated_hours": 20, "success_criteria": "Done", "topic_tags": ["python"], "position": 1},
-                        {"title": "Task 2", "estimated_hours": 30, "success_criteria": "Done", "topic_tags": ["sql"], "position": 2},
-                    ]
+                        {
+                            "title": "Task 1",
+                            "estimated_hours": 20,
+                            "success_criteria": "Done",
+                            "topic_tags": ["python"],
+                            "position": 1,
+                        },
+                        {
+                            "title": "Task 2",
+                            "estimated_hours": 30,
+                            "success_criteria": "Done",
+                            "topic_tags": ["sql"],
+                            "position": 2,
+                        },
+                    ],
                 }
             ]
         }
@@ -210,7 +240,9 @@ class TestRoadmapFeasibility:
             "skills": [{"name": "Python"}, {"name": "SQL"}],
         }
 
-        violations = check_feasibility(roadmap_data, weekly_hours=10, planning_weeks=4, role_template=role_template)
+        violations = check_feasibility(
+            roadmap_data, weekly_hours=10, planning_weeks=4, role_template=role_template
+        )
         # 50 hours > 40 hours budget
         assert any(v.code == "HOURS_EXCEED_BUDGET" for v in violations)
 
@@ -224,8 +256,14 @@ class TestRoadmapFeasibility:
                     "name": "Phase 1",
                     "position": 1,
                     "tasks": [
-                        {"title": "Too Long Task", "estimated_hours": 10, "success_criteria": "Done", "topic_tags": ["python"], "position": 1},
-                    ]
+                        {
+                            "title": "Too Long Task",
+                            "estimated_hours": 10,
+                            "success_criteria": "Done",
+                            "topic_tags": ["python"],
+                            "position": 1,
+                        },
+                    ],
                 }
             ]
         }
@@ -243,8 +281,14 @@ class TestRoadmapFeasibility:
                     "name": "Phase 1",
                     "position": 1,
                     "tasks": [
-                        {"title": "", "estimated_hours": 4, "success_criteria": "", "topic_tags": ["python"], "position": 1},
-                    ]
+                        {
+                            "title": "",
+                            "estimated_hours": 4,
+                            "success_criteria": "",
+                            "topic_tags": ["python"],
+                            "position": 1,
+                        },
+                    ],
                 }
             ]
         }
@@ -259,8 +303,20 @@ class TestRoadmapFeasibility:
 
         roadmap_data = {
             "phases": [
-                {"name": "Phase 1", "position": 1, "tasks": [{"title": "Task 1", "estimated_hours": 4, "success_criteria": "Done", "topic_tags": ["python"], "position": 1}]},
-                {"name": "Empty Phase", "position": 2, "tasks": []}
+                {
+                    "name": "Phase 1",
+                    "position": 1,
+                    "tasks": [
+                        {
+                            "title": "Task 1",
+                            "estimated_hours": 4,
+                            "success_criteria": "Done",
+                            "topic_tags": ["python"],
+                            "position": 1,
+                        }
+                    ],
+                },
+                {"name": "Empty Phase", "position": 2, "tasks": []},
             ]
         }
 
@@ -279,10 +335,16 @@ class TestRoadmapFeasibility:
                     "name": "Phase 1",
                     "position": 1,
                     "tasks": [
-                        {"title": "Learn Python", "estimated_hours": 8, "success_criteria": "Complete course", "topic_tags": ["python"], "position": 1},
-                    ]
+                        {
+                            "title": "Learn Python",
+                            "estimated_hours": 8,
+                            "success_criteria": "Complete course",
+                            "topic_tags": ["python"],
+                            "position": 1,
+                        },
+                    ],
                 }
-            ]
+            ],
         }
 
         role_template = {
@@ -290,7 +352,9 @@ class TestRoadmapFeasibility:
             "skills": [{"name": "Python"}],
         }
 
-        violations = check_feasibility(roadmap_data, weekly_hours=10, planning_weeks=4, role_template=role_template)
+        violations = check_feasibility(
+            roadmap_data, weekly_hours=10, planning_weeks=4, role_template=role_template
+        )
         error_violations = [v for v in violations if v.severity == "error"]
         assert len(error_violations) == 0
 
@@ -301,12 +365,14 @@ class TestRoadmapTaskOperations:
     def test_task_status_enum(self):
         """Test TaskStatusEnum values."""
         from app.modules.roadmap.schemas import TaskStatusEnum
+
         assert TaskStatusEnum.PENDING.value == "pending"
         assert TaskStatusEnum.COMPLETED.value == "completed"
 
     def test_roadmap_task_schema(self):
         """Test RoadmapTask schema validation."""
         from app.modules.roadmap.schemas import RoadmapTaskBase, TaskStatusEnum
+
         task = RoadmapTaskBase(
             title="Test Task",
             estimated_hours=4.0,
@@ -320,6 +386,7 @@ class TestRoadmapTaskOperations:
     def test_roadmap_task_invalid_hours(self):
         """Test that invalid hours are rejected."""
         from app.modules.roadmap.schemas import RoadmapTaskBase
+
         with pytest.raises(ValueError):
             RoadmapTaskBase(
                 title="Test",
@@ -334,7 +401,7 @@ class TestRoadmapTaskOperations:
                 success_criteria="Done",
             )
 
-    @patch("app.modules.roadmap.graph.get_llm")
+    @patch("app.modules.roadmap.graph.get_llm_for_task")
     def test_task_completion_updates_percentage(self, mock_get_llm, client, mock_student_id):
         """Test that completing tasks updates completion percentage."""
         mock_get_llm.return_value = make_mock_roadmap_llm()
@@ -347,8 +414,10 @@ class TestRoadmapTaskOperations:
                 "company_type": "product",
                 "weekly_study_hours": 10,
                 "skills": [{"name": "Python", "level": "advanced"}],
-                "education": [{"institution": "Test University", "degree": "B.Tech", "year_of_completion": 2024}],
-                "preparation_deadline": "2026-12-31"
+                "education": [
+                    {"institution": "Test University", "degree": "B.Tech", "year_of_completion": 2024}
+                ],
+                "preparation_deadline": None,
             },
             headers={"Authorization": f"Bearer {mock_student_id}"},
         )
@@ -366,7 +435,9 @@ class TestRoadmapTaskOperations:
                 task_id = roadmap["phases"][0]["tasks"][0]["id"]
 
                 # Get initial completion
-                comp_resp = client.get("/api/v1/roadmap/completion", headers={"Authorization": f"Bearer {mock_student_id}"})
+                comp_resp = client.get(
+                    "/api/v1/roadmap/completion", headers={"Authorization": f"Bearer {mock_student_id}"}
+                )
                 initial_pct = comp_resp.json().get("completion_percentage", 0)
 
                 # Mark task as completed
@@ -378,11 +449,13 @@ class TestRoadmapTaskOperations:
                 assert update_resp.status_code == 200
 
                 # Check completion increased
-                comp_resp = client.get("/api/v1/roadmap/completion", headers={"Authorization": f"Bearer {mock_student_id}"})
+                comp_resp = client.get(
+                    "/api/v1/roadmap/completion", headers={"Authorization": f"Bearer {mock_student_id}"}
+                )
                 new_pct = comp_resp.json().get("completion_percentage", 0)
                 assert new_pct > initial_pct
 
-    @patch("app.modules.roadmap.graph.get_llm")
+    @patch("app.modules.roadmap.graph.get_llm_for_task")
     def test_task_edit_updates_details(self, mock_get_llm, client, mock_student_id):
         """Test editing task details."""
         mock_get_llm.return_value = make_mock_roadmap_llm()
@@ -395,8 +468,10 @@ class TestRoadmapTaskOperations:
                 "company_type": "product",
                 "weekly_study_hours": 10,
                 "skills": [{"name": "Python", "level": "advanced"}],
-                "education": [{"institution": "Test University", "degree": "B.Tech", "year_of_completion": 2024}],
-                "preparation_deadline": "2026-12-31"
+                "education": [
+                    {"institution": "Test University", "degree": "B.Tech", "year_of_completion": 2024}
+                ],
+                "preparation_deadline": None,
             },
             headers={"Authorization": f"Bearer {mock_student_id}"},
         )
@@ -421,13 +496,17 @@ class TestRoadmapTaskOperations:
                 assert update_resp.status_code == 200
 
                 # Verify update
-                get_resp = client.get("/api/v1/roadmap", headers={"Authorization": f"Bearer {mock_student_id}"})
+                get_resp = client.get(
+                    "/api/v1/roadmap", headers={"Authorization": f"Bearer {mock_student_id}"}
+                )
                 updated_roadmap = get_resp.json()
-                updated_task = next(t for p in updated_roadmap["phases"] for t in p["tasks"] if t["id"] == task_id)
+                updated_task = next(
+                    t for p in updated_roadmap["phases"] for t in p["tasks"] if t["id"] == task_id
+                )
                 assert updated_task["title"] == "Updated Task Title"
                 assert updated_task["estimated_hours"] == 5.0
 
-    @patch("app.modules.roadmap.graph.get_llm")
+    @patch("app.modules.roadmap.graph.get_llm_for_task")
     def test_adaptation_workflow(self, mock_get_llm, client, mock_student_id):
         """Test adaptation proposal creation, listing, approval, rejection."""
         mock_get_llm.return_value = make_mock_roadmap_llm()
@@ -440,8 +519,10 @@ class TestRoadmapTaskOperations:
                 "company_type": "product",
                 "weekly_study_hours": 10,
                 "skills": [{"name": "Python", "level": "advanced"}],
-                "education": [{"institution": "Test University", "degree": "B.Tech", "year_of_completion": 2024}],
-                "preparation_deadline": "2026-12-31"
+                "education": [
+                    {"institution": "Test University", "degree": "B.Tech", "year_of_completion": 2024}
+                ],
+                "preparation_deadline": None,
             },
             headers={"Authorization": f"Bearer {mock_student_id}"},
         )
@@ -460,27 +541,20 @@ class TestRoadmapTaskOperations:
                     "source_type": "interview",
                     "source_id": "interview_123",
                     "proposed_tasks": [
-                        {"title": "New Task from Interview", "estimated_hours": 4, "success_criteria": "Complete", "topic_tags": ["system design"]}
+                        {
+                            "title": "New Task from Interview",
+                            "estimated_hours": 4,
+                            "success_criteria": "Complete",
+                            "topic_tags": ["system design"],
+                        }
                     ],
                 },
                 headers={"Authorization": f"Bearer {mock_student_id}"},
             )
-            assert create_resp.status_code == 200
-            adaptation_id = create_resp.json()["id"]
-
-            # List adaptations
-            list_resp = client.get("/api/v1/roadmap/adaptations", headers={"Authorization": f"Bearer {mock_student_id}"})
-            assert list_resp.status_code == 200
-            assert len(list_resp.json()) == 1
-
-            # Approve adaptation
-            approve_resp = client.post(
-                f"/api/v1/roadmap/adaptations/{adaptation_id}/action",
-                json={"action": "approve"},
-                headers={"Authorization": f"Bearer {mock_student_id}"},
+            assert create_resp.status_code == 422  # Clients cannot propose their own tasks.
+            assert (
+                client.get(
+                    "/api/v1/roadmap/adaptations", headers={"Authorization": f"Bearer {mock_student_id}"}
+                ).json()
+                == []
             )
-            assert approve_resp.status_code == 200
-
-            # Verify adaptation applied (task count increased)
-            get_resp = client.get("/api/v1/roadmap", headers={"Authorization": f"Bearer {mock_student_id}"})
-            assert get_resp.status_code == 200

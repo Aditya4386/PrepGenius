@@ -4,33 +4,33 @@ test_schemas.py — Unit tests for roadmap Pydantic schemas.
 Run: uv run pytest app/modules/roadmap/tests/test_schemas.py -v
 """
 
+from datetime import datetime
+
 import pytest
-from datetime import date, datetime
 from pydantic import ValidationError
 
+from app.modules.profile.schemas import (
+    CompanyTypeEnum,
+    EducationItem,
+    ProficiencyEnum,
+    SkillItem,
+    TargetRoleEnum,
+)
 from app.modules.roadmap.schemas import (
-    RoadmapTaskBase,
-    RoadmapTaskUpdate,
-    RoadmapTaskResponse,
+    AdaptationStatusEnum,
+    RoadmapAdaptationAction,
+    RoadmapAdaptationResponse,
+    RoadmapBase,
+    RoadmapGenerationRequest,
     RoadmapPhaseBase,
     RoadmapPhaseResponse,
-    RoadmapBase,
     RoadmapResponse,
-    RoadmapGenerationRequest,
-    RoadmapAdaptationResponse,
-    RoadmapAdaptationAction,
+    RoadmapTaskBase,
+    RoadmapTaskResponse,
+    RoadmapTaskUpdate,
+    SourceTypeEnum,
     TaskCompletionRequest,
     TaskStatusEnum,
-    SourceTypeEnum,
-    AdaptationStatusEnum,
-)
-
-from app.modules.profile.schemas import (
-    ProficiencyEnum,
-    TargetRoleEnum,
-    CompanyTypeEnum,
-    SkillItem,
-    EducationItem,
 )
 
 

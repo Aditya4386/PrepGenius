@@ -1,0 +1,162 @@
+{
+  "Software Developer": {
+    "core_topics": ["Data structures", "Object-oriented design", "Unit testing", "Debugging", "Code review"],
+    "skills": ["Git", "Algorithms", "SQL", "Refactoring"],
+    "interview_topics": ["Choose a collection for a feature", "Refactor a class with competing responsibilities", "Trace a regression using tests"]
+  },
+  "Software Engineer (SDE)": {
+    "core_topics": ["Data structures and algorithms", "Complexity analysis", "Concurrency", "System design", "Testing"],
+    "skills": ["Algorithms", "Object-oriented design", "SQL", "Git"],
+    "interview_topics": ["Compare algorithm trade-offs", "Explain thread safety", "Design a notification service"]
+  },
+  "Frontend Developer": {
+    "core_topics": ["Responsive layouts", "Web accessibility", "Component design", "State management", "Browser performance"],
+    "skills": ["HTML", "CSS", "JavaScript", "TypeScript", "React"],
+    "interview_topics": ["Build a keyboard-accessible form", "Diagnose a slow render", "Handle asynchronous state"]
+  },
+  "Java Developer": {
+    "core_topics": ["Collections", "Generics", "JVM memory", "Concurrency", "REST services"],
+    "skills": ["Java", "Spring Boot", "JUnit", "SQL", "Maven"],
+    "interview_topics": ["Explain equality in a HashMap", "Test a Spring controller", "Discuss thread safety"]
+  },
+  "Python Developer": {
+    "core_topics": ["Data structures", "Iterators and generators", "Error handling", "Async IO", "Packaging"],
+    "skills": ["Python", "pytest", "SQL", "Type hints", "Git"],
+    "interview_topics": ["Stream a large file", "Test a dependency with a fixture", "Choose synchronous or asynchronous IO"]
+  },
+  "Web Developer": {
+    "core_topics": ["Semantic markup", "Responsive design", "HTTP", "Form validation", "Web accessibility"],
+    "skills": ["HTML", "CSS", "JavaScript", "Browser developer tools", "REST"],
+    "interview_topics": ["Trace a browser request", "Build a responsive navigation bar", "Debug form submission"]
+  },
+  "Mobile App Developer": {
+    "core_topics": ["App lifecycle", "Responsive mobile UI", "Offline storage", "Device permissions", "Release testing"],
+    "skills": ["Mobile navigation", "State management", "API integration", "UI testing"],
+    "interview_topics": ["Handle lifecycle changes", "Synchronize offline data", "Diagnose mobile performance"]
+  },
+  "Android Developer": {
+    "core_topics": ["Android lifecycle", "Navigation", "State restoration", "Local persistence", "Background work"],
+    "skills": ["Kotlin", "Jetpack Compose", "ViewModel", "Coroutines", "Room"],
+    "interview_topics": ["Preserve state across rotation", "Manage coroutine lifetimes", "Design an offline screen"]
+  },
+  "iOS Developer": {
+    "core_topics": ["App lifecycle", "Memory management", "Navigation", "Concurrency", "Local persistence"],
+    "skills": ["Swift", "SwiftUI", "UIKit", "XCTest", "URLSession"],
+    "interview_topics": ["Explain ARC and object lifetimes", "Bind data to SwiftUI views", "Test an asynchronous request"]
+  },
+  "Database Developer": {
+    "core_topics": ["Relational design", "Normalization", "Indexing", "Transactions", "Query optimization"],
+    "skills": ["SQL", "Joins", "Window functions", "Execution plans", "Schema migrations"],
+    "interview_topics": ["Design an order schema", "Interpret a query plan", "Compare transaction isolation levels"]
+  },
+  "Data Scientist": {
+    "core_topics": ["Exploratory data analysis", "Statistical inference", "Feature engineering", "Model evaluation", "Experiment design"],
+    "skills": ["Python", "SQL", "Pandas", "Statistics", "Scikit-learn"],
+    "interview_topics": ["Choose an evaluation metric", "Prevent data leakage", "Interpret an experiment"]
+  },
+  "Data Engineer": {
+    "core_topics": ["Data modeling", "Batch ingestion", "Stream processing", "Workflow orchestration", "Data quality"],
+    "skills": ["SQL", "Python", "Spark", "Airflow", "ETL"],
+    "interview_topics": ["Build an incremental pipeline", "Manage schema changes", "Handle late events"]
+  },
+  "Business Analyst": {
+    "core_topics": ["Requirements gathering", "Process mapping", "Stakeholder interviews", "KPI definition", "Acceptance criteria"],
+    "skills": ["Excel", "SQL", "User stories", "Business process modeling", "Data visualization"],
+    "interview_topics": ["Resolve conflicting requirements", "Map a business process", "Measure a proposed change"]
+  },
+  "Business Intelligence Analyst": {
+    "core_topics": ["Dimensional modeling", "Dashboard design", "Data validation", "KPI definitions", "Reporting automation"],
+    "skills": ["SQL", "Power BI", "Tableau", "DAX", "Excel"],
+    "interview_topics": ["Model a star schema", "Explain a discrepancy between reports", "Design an executive dashboard"]
+  },
+  "Machine Learning Engineer": {
+    "core_topics": ["Training pipelines", "Feature engineering", "Model evaluation", "Model serving", "Drift monitoring"],
+    "skills": ["Python", "Scikit-learn", "PyTorch", "MLflow", "Docker"],
+    "interview_topics": ["Validate a training pipeline", "Reduce prediction latency", "Detect model drift"]
+  },
+  "Generative AI Engineer": {
+    "core_topics": ["Transformer fundamentals", "Prompt design", "Retrieval augmented generation", "Vector search", "Grounded evaluation"],
+    "skills": ["Python", "Embeddings", "RAG", "Structured outputs", "LLM evaluation"],
+    "interview_topics": ["Evaluate retrieved passages", "Handle insufficient evidence", "Compare model costs and latency"]
+  },
+  "Cloud Engineer": {
+    "core_topics": ["Virtual networking", "Compute and storage", "Identity and access management", "Infrastructure as code", "Monitoring"],
+    "skills": ["Linux", "Cloud networking", "IAM", "Terraform", "Containers"],
+    "interview_topics": ["Plan a cloud network", "Grant least privilege access", "Set up service monitoring"]
+  },
+  "DevOps Engineer": {
+    "core_topics": ["CI/CD pipelines", "Containerization", "Infrastructure as code", "Observability", "Deployment strategies"],
+    "skills": ["Linux", "Git", "Docker", "Kubernetes", "Terraform"],
+    "interview_topics": ["Design a release pipeline", "Roll back an unhealthy deployment", "Debug a container startup failure"]
+  },
+  "Site Reliability Engineer (SRE)": {
+    "core_topics": ["Service level objectives", "Error budgets", "Incident response", "Capacity planning", "Toil reduction"],
+    "skills": ["Linux", "Monitoring", "Prometheus", "Distributed tracing", "Automation"],
+    "interview_topics": ["Select a service level indicator", "Prioritize incident response", "Prepare a blameless postmortem"]
+  },
+  "Cloud Solutions Architect": {
+    "core_topics": ["Cloud architecture", "High availability", "Disaster recovery", "Network design", "Cost optimization"],
+    "skills": ["System design", "Cloud networking", "IAM", "Infrastructure as code", "Architecture diagrams"],
+    "interview_topics": ["Balance availability and cost", "Choose a storage service", "Design a disaster recovery plan"]
+  },
+  "Cybersecurity Analyst": {
+    "core_topics": ["Security monitoring", "Access control", "Log analysis", "Incident response", "Risk assessment"],
+    "skills": ["Networking", "SIEM", "Identity management", "Alert triage", "Incident documentation"],
+    "interview_topics": ["Prioritize defensive alerts", "Review access permissions", "Document an incident timeline"]
+  },
+  "QA Engineer": {
+    "core_topics": ["Test planning", "Boundary values", "Exploratory testing", "Regression testing", "Defect reporting"],
+    "skills": ["Test cases", "API testing", "SQL", "Test coverage", "Bug tracking"],
+    "interview_topics": ["Test a checkout flow", "Write a reproducible defect report", "Prioritize regression tests"]
+  },
+  "Automation Test Engineer": {
+    "core_topics": ["Test automation design", "Browser testing", "API testing", "Test data management", "CI integration"],
+    "skills": ["Playwright", "Selenium", "Test fixtures", "Assertions", "CI/CD"],
+    "interview_topics": ["Stabilize a flaky browser test", "Design reusable fixtures", "Parallelize a test suite"]
+  },
+  "Software Development Engineer in Test (SDET)": {
+    "core_topics": ["Test architecture", "Contract testing", "Testability", "Performance testing", "CI quality gates"],
+    "skills": ["Programming", "Test automation", "Mocking", "API testing", "CI/CD"],
+    "interview_topics": ["Design a test harness", "Isolate a service dependency", "Choose a test strategy across layers"]
+  },
+  "Blockchain Developer": {
+    "core_topics": ["Distributed ledgers", "Consensus models", "Smart contract state", "Transaction lifecycle", "Contract testing"],
+    "skills": ["Solidity", "Ethereum", "TypeScript", "Event logs", "Unit testing"],
+    "interview_topics": ["Trace a transaction lifecycle", "Model contract state transitions", "Test contract business rules"]
+  },
+  "Game Developer": {
+    "core_topics": ["Game loops", "Vector math", "Collision detection", "Input handling", "Frame time optimization"],
+    "skills": ["Game engines", "Scripting", "Physics", "Animation", "Profiling"],
+    "interview_topics": ["Compare fixed and variable time steps", "Profile a frame", "Design player state transitions"]
+  },
+  "Embedded Software Engineer": {
+    "core_topics": ["Microcontrollers", "Memory management", "Interrupts", "Serial communication", "Real-time scheduling"],
+    "skills": ["C", "C++", "RTOS", "UART", "SPI", "I2C"],
+    "interview_topics": ["Explain an interrupt handler", "Read a timing diagram", "Estimate a firmware memory budget"]
+  },
+  "Salesforce Developer": {
+    "core_topics": ["Salesforce data model", "Governor limits", "Record sharing", "Trigger design", "Deployment testing"],
+    "skills": ["Apex", "SOQL", "Lightning Web Components", "Salesforce Flow", "Apex tests"],
+    "interview_topics": ["Handle a bulk record update", "Model record access", "Compare flows and Apex"]
+  },
+  "SAP Consultant": {
+    "core_topics": ["ERP fundamentals", "Business process mapping", "Master data", "Module configuration", "Integration testing"],
+    "skills": ["SAP S/4HANA", "SAP Fiori", "Requirements analysis", "Data migration", "User acceptance testing"],
+    "interview_topics": ["Map an order-to-cash process", "Validate migrated master data", "Plan a configuration rollout"]
+  },
+  "UI/UX Designer": {
+    "core_topics": ["User research", "Information architecture", "Interaction design", "Accessibility", "Usability testing"],
+    "skills": ["Figma", "Wireframing", "Prototyping", "Design systems", "Visual hierarchy"],
+    "interview_topics": ["Present a portfolio case study", "Test a prototype with users", "Explain a design trade-off"]
+  },
+  "Product Manager": {
+    "core_topics": ["Customer discovery", "Product strategy", "Prioritization", "Product metrics", "Experiment design"],
+    "skills": ["User interviews", "Product requirements", "Roadmapping", "Analytics", "Stakeholder communication"],
+    "interview_topics": ["Prioritize two competing features", "Investigate a retention drop", "Define success for a product launch"]
+  },
+  "Technical Program Manager": {
+    "core_topics": ["Program planning", "Dependency management", "Risk management", "Technical trade-offs", "Cross-team delivery"],
+    "skills": ["Milestone planning", "System design", "Capacity planning", "Stakeholder communication", "Status reporting"],
+    "interview_topics": ["Resolve a cross-team dependency", "Identify the critical path", "Communicate a launch risk"]
+  }
+}

@@ -1,3 +1,3 @@
-from app.modules.roadmap.models import Roadmap, RoadmapPhase, RoadmapTask, RoadmapAdaptation
+from app.modules.roadmap.models import Roadmap, RoadmapAdaptation, RoadmapPhase, RoadmapTask
 
 __all__ = ["Roadmap", "RoadmapPhase", "RoadmapTask", "RoadmapAdaptation"]

@@ -6,78 +6,85 @@ Tests graph nodes, routing, and state transitions with mocked LLMs.
 Run: uv run pytest app/modules/roadmap/tests/test_graph.py -v
 """
 
-import pytest
-from unittest.mock import patch, MagicMock
 import json
+from unittest.mock import MagicMock, patch
 
-from app.modules.roadmap.graph import (
-    RoadmapState,
-    load_role_template,
-    analyze_gaps,
-    generate_plan,
-    validate_schema,
-    check_feasibility_node,
-    should_retry,
-    repair_plan,
-    fail_generation,
-    persist_roadmap,
-)
+import pytest
+
 from app.modules.roadmap.feasibility import FeasibilityViolation
+from app.modules.roadmap.graph import (
+    analyze_gaps,
+    check_feasibility_node,
+    fail_generation,
+    generate_plan,
+    load_role_template,
+    persist_roadmap,
+    repair_plan,
+    should_retry,
+    validate_schema,
+)
 
 
 def make_mock_llm():
     """Create a mock LLM that returns appropriate responses based on prompt."""
+
     def mock_invoke(prompt):
         mock_response = MagicMock()
         if "Skills Gap Analyst" in prompt:
-            mock_response.content = json.dumps({
-                "critical_gaps": ["Docker", "Kubernetes"],
-                "moderate_gaps": ["System Design"],
-                "strengths": ["Python", "FastAPI"],
-                "priority_topics": ["Containerization", "Cloud"]
-            })
+            mock_response.content = json.dumps(
+                {
+                    "critical_gaps": ["Docker", "Kubernetes"],
+                    "moderate_gaps": ["System Design"],
+                    "strengths": ["Python", "FastAPI"],
+                    "priority_topics": ["Containerization", "Cloud"],
+                }
+            )
         elif "Career Coach and Technical Curriculum Designer" in prompt:
-            mock_response.content = json.dumps({
-                "title": "Backend Developer Preparation",
-                "target_role": "Backend Developer",
-                "phases": [
-                    {
-                        "name": "Core Foundations",
-                        "position": 1,
-                        "description": "Build fundamentals",
-                        "tasks": [
-                            {
-                                "title": "Master Python",
-                                "estimated_hours": 6,
-                                "success_criteria": "Complete course",
-                                "topic_tags": ["python"],
-                                "position": 1
-                            },
-                        ]
-                    },
-                ]
-            })
+            mock_response.content = json.dumps(
+                {
+                    "title": "Backend Developer Preparation",
+                    "target_role": "Backend Developer",
+                    "phases": [
+                        {
+                            "name": "Core Foundations",
+                            "position": 1,
+                            "description": "Build fundamentals",
+                            "tasks": [
+                                {
+                                    "title": "Master Python",
+                                    "estimated_hours": 6,
+                                    "success_criteria": "Complete course",
+                                    "topic_tags": ["python"],
+                                    "position": 1,
+                                },
+                            ],
+                        },
+                    ],
+                }
+            )
         elif "The previous roadmap had feasibility violations" in prompt:
-            mock_response.content = json.dumps({
-                "title": "Backend Developer Preparation",
-                "target_role": "Backend Developer",
-                "phases": [
-                    {
-                        "name": "Core Foundations",
-                        "position": 1,
-                        "description": "Build fundamentals",
-                        "tasks": [
-                            {
-                                "title": "Master Python",
-                                "estimated_hours": 4,
-                                "success_criteria": "Complete course",
-                                "topic_tags": ["python"],
-                                "position": 1
-                            },
-                        ]
-                    },
-                ]
-            })
+            mock_response.content = json.dumps(
+                {
+                    "title": "Backend Developer Preparation",
+                    "target_role": "Backend Developer",
+                    "phases": [
+                        {
+                            "name": "Core Foundations",
+                            "position": 1,
+                            "description": "Build fundamentals",
+                            "tasks": [
+                                {
+                                    "title": "Master Python",
+                                    "estimated_hours": 4,
+                                    "success_criteria": "Complete course",
+                                    "topic_tags": ["python"],
+                                    "position": 1,
+                                },
+                            ],
+                        },
+                    ],
+                }
+            )
         else:
             mock_response.content = "{}"
         return mock_response
@@ -117,10 +124,15 @@ class TestLoadRoleTemplate:
         }
         result = load_role_template(state)
 
-        assert result["role_template"]["company_emphasis"] == ["Full-Stack Exposure", "Rapid Prototyping", "Pragmatic Architecture", "Cost Optimization"]
+        assert result["role_template"]["company_emphasis"] == [
+            "Full-Stack Exposure",
+            "Rapid Prototyping",
+            "Pragmatic Architecture",
+            "Cost Optimization",
+        ]
         assert "MVP Development" in result["role_template"]["additional_topics"]
 
-    def test_unknown_role_defaults_to_backend(self):
+    def test_custom_interview_role_keeps_its_own_topic(self):
         state = {
             "target_role": "Unknown Role",
             "company_type": "product",
@@ -131,7 +143,8 @@ class TestLoadRoleTemplate:
         }
         result = load_role_template(state)
 
-        assert result["role_template"]["role"] == "Backend Developer"
+        assert result["role_template"]["role"] == "Unknown Role"
+        assert result["role_template"]["interview_topics"] == ["Unknown Role"]
 
 
 class TestAnalyzeGaps:
@@ -212,7 +225,13 @@ class TestValidateSchema:
                     {
                         "name": "Phase 1",
                         "tasks": [
-                            {"title": "Task 1", "estimated_hours": 4, "success_criteria": "Done", "topic_tags": ["python"], "position": 1}
+                            {
+                                "title": "Task 1",
+                                "estimated_hours": 4,
+                                "success_criteria": "Done",
+                                "topic_tags": ["python"],
+                                "position": 1,
+                            }
                         ],
                         "position": 1,
                     }
@@ -234,12 +253,24 @@ class TestValidateSchema:
             validate_schema(state)
 
     def test_phase_missing_name_raises(self):
-        state = {"roadmap_draft": {"title": "Test", "target_role": "Backend Developer", "phases": [{"tasks": []}]}}
+        state = {
+            "roadmap_draft": {
+                "title": "Test",
+                "target_role": "Backend Developer",
+                "phases": [{"tasks": []}],
+            }
+        }
         with pytest.raises(ValueError, match="missing name or tasks"):
             validate_schema(state)
 
     def test_phase_tasks_not_list_raises(self):
-        state = {"roadmap_draft": {"title": "Test", "target_role": "Backend Developer", "phases": [{"name": "P", "tasks": "not a list"}]}}
+        state = {
+            "roadmap_draft": {
+                "title": "Test",
+                "target_role": "Backend Developer",
+                "phases": [{"name": "P", "tasks": "not a list"}],
+            }
+        }
         with pytest.raises(ValueError, match="must be a list"):
             validate_schema(state)
 
@@ -253,9 +284,19 @@ class TestCheckFeasibilityNode:
                 "title": "Test",
                 "target_role": "Backend Developer",
                 "phases": [
-                    {"name": "Phase 1", "position": 1, "tasks": [
-                        {"title": "Task 1", "estimated_hours": 4, "success_criteria": "Done", "topic_tags": ["python"], "position": 1}
-                    ]}
+                    {
+                        "name": "Phase 1",
+                        "position": 1,
+                        "tasks": [
+                            {
+                                "title": "Task 1",
+                                "estimated_hours": 4,
+                                "success_criteria": "Done",
+                                "topic_tags": ["python"],
+                                "position": 1,
+                            }
+                        ],
+                    }
                 ],
             },
             "role_template": {"core_topics": ["Python"], "skills": [{"name": "Python"}]},
@@ -272,9 +313,19 @@ class TestCheckFeasibilityNode:
                 "title": "Test",
                 "target_role": "Backend Developer",
                 "phases": [
-                    {"name": "Phase 1", "position": 1, "tasks": [
-                        {"title": "Task 1", "estimated_hours": 10, "success_criteria": "Done", "topic_tags": ["python"], "position": 1}
-                    ]}
+                    {
+                        "name": "Phase 1",
+                        "position": 1,
+                        "tasks": [
+                            {
+                                "title": "Task 1",
+                                "estimated_hours": 10,
+                                "success_criteria": "Done",
+                                "topic_tags": ["python"],
+                                "position": 1,
+                            }
+                        ],
+                    }
                 ],
             },
             "role_template": {"core_topics": ["Python"], "skills": [{"name": "Python"}]},
@@ -338,13 +389,28 @@ class TestRepairPlan:
             "roadmap_draft": {
                 "title": "Test",
                 "target_role": "Backend Developer",
-                "phases": [{"name": "P", "tasks": [{"title": "T", "estimated_hours": 10, "success_criteria": "C", "topic_tags": [], "position": 1}]}],
+                "phases": [
+                    {
+                        "name": "P",
+                        "tasks": [
+                            {
+                                "title": "T",
+                                "estimated_hours": 10,
+                                "success_criteria": "C",
+                                "topic_tags": [],
+                                "position": 1,
+                            }
+                        ],
+                    }
+                ],
             },
             "role_template": {"core_topics": ["Python"]},
             "weekly_hours": 10.0,
             "planning_weeks": 4,
             "feasibility_violations": [
-                FeasibilityViolation(code="TASK_HOURS_OUT_OF_BOUNDS", message="Too many hours", severity="error")
+                FeasibilityViolation(
+                    code="TASK_HOURS_OUT_OF_BOUNDS", message="Too many hours", severity="error"
+                )
             ],
             "retry_count": 0,
         }
@@ -428,24 +494,50 @@ class TestGraphIntegration:
             call_count["count"] += 1
             if call_count["count"] == 1:
                 # First generation - invalid (hours too high)
-                mock_response.content = json.dumps({
-                    "title": "Test",
-                    "target_role": "Backend Developer",
-                    "phases": [{
-                        "name": "P1", "position": 1,
-                        "tasks": [{"title": "T1", "estimated_hours": 20, "success_criteria": "C", "topic_tags": ["python"], "position": 1}]
-                    }]
-                })
+                mock_response.content = json.dumps(
+                    {
+                        "title": "Test",
+                        "target_role": "Backend Developer",
+                        "phases": [
+                            {
+                                "name": "P1",
+                                "position": 1,
+                                "tasks": [
+                                    {
+                                        "title": "T1",
+                                        "estimated_hours": 20,
+                                        "success_criteria": "C",
+                                        "topic_tags": ["python"],
+                                        "position": 1,
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                )
             else:
                 # Repair - valid
-                mock_response.content = json.dumps({
-                    "title": "Test",
-                    "target_role": "Backend Developer",
-                    "phases": [{
-                        "name": "P1", "position": 1,
-                        "tasks": [{"title": "T1", "estimated_hours": 5, "success_criteria": "C", "topic_tags": ["python"], "position": 1}]
-                    }]
-                })
+                mock_response.content = json.dumps(
+                    {
+                        "title": "Test",
+                        "target_role": "Backend Developer",
+                        "phases": [
+                            {
+                                "name": "P1",
+                                "position": 1,
+                                "tasks": [
+                                    {
+                                        "title": "T1",
+                                        "estimated_hours": 5,
+                                        "success_criteria": "C",
+                                        "topic_tags": ["python"],
+                                        "position": 1,
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                )
             return mock_response
 
         mock_llm = MagicMock()

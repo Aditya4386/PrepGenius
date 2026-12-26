@@ -1,225 +1,106 @@
-"""
-roadmap.py — API routes for roadmap module.
-"""
+from fastapi import APIRouter
 
-from typing import List
-from datetime import date
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-
-from app.core.security import get_current_student_id
-from app.db.session import get_db
-from app.modules.profile.service import get_student_profile, is_profile_complete
+from app.core.security import Database, StudentId
+from app.modules.roadmap import service
+from app.modules.roadmap.models import Roadmap, RoadmapAdaptation
 from app.modules.roadmap.schemas import (
-    RoadmapResponse,
-    RoadmapGenerationRequest,
-    RoadmapTaskUpdate,
-    TaskStatusEnum,
-    TaskCompletionRequest,
     RoadmapAdaptationAction,
     RoadmapAdaptationCreate,
-)
-from app.modules.roadmap.service import (
-    generate_roadmap,
-    get_roadmap,
-    get_roadmap_history,
-    update_task_status,
-    update_task_details,
-    get_completion_percentage,
-    create_adaptation_proposal,
-    apply_adaptation,
-    reject_adaptation,
+    RoadmapAdaptationResponse,
+    RoadmapGenerationRequest,
+    RoadmapResponse,
+    RoadmapTaskResponse,
+    RoadmapTaskUpdate,
+    TaskCompletionRequest,
 )
 
-router = APIRouter(prefix="/roadmap", tags=["Roadmap"])
+router = APIRouter(tags=["Roadmap"])
 
 
-def _profile_to_dict(profile) -> dict:
-    """Convert StudentProfile model to dict for roadmap generation."""
+@router.post("/roadmaps", response_model=RoadmapResponse)
+@router.post("/roadmap/generate", response_model=RoadmapResponse)
+def generate(db: Database, student: StudentId, request: RoadmapGenerationRequest | None = None):
+    return service.generate(db, student, request)
+
+
+@router.get("/roadmap", response_model=RoadmapResponse)
+@router.get("/roadmaps/active", response_model=RoadmapResponse)
+def current(db: Database, student: StudentId):
+    return service.load(db, student)
+
+
+@router.get("/roadmap/history", response_model=list[RoadmapResponse])
+@router.get("/roadmaps", response_model=list[RoadmapResponse])
+def history(db: Database, student: StudentId):
+    return service.plans(db, student).order_by(Roadmap.version.desc()).all()
+
+
+@router.get("/roadmap/completion")
+def completion(db: Database, student: StudentId):
+    row = service.plans(db, student).filter_by(is_active=True).first()
+    hours = (
+        sum(t.estimated_hours for p in row.phases for t in p.tasks if t.status == "completed")
+        if row
+        else 0
+    )
     return {
-        "target_role": profile.target_role,
-        "company_type": profile.company_type,
-        "skills": profile.skills or [],
-        "education": profile.education or [],
-        "weekly_study_hours": profile.weekly_study_hours or 10.0,
-        "preparation_deadline": profile.preparation_deadline,
+        "completion_percentage": round(hours * 100 / row.total_estimated_hours, 2)
+        if row and row.total_estimated_hours
+        else 0.0
     }
 
 
-@router.post(
-    "/generate",
-    response_model=RoadmapResponse,
-    summary="Generate a personalized roadmap",
-    description="Generates a new roadmap based on the student's profile. Creates a new version and makes it active.",
-)
-def generate_roadmap_endpoint(
-    request: RoadmapGenerationRequest = None,
-    student_id: str = Depends(get_current_student_id),
-    db: Session = Depends(get_db),
-):
-    try:
-        # Get student's actual profile from database
-        profile = get_student_profile(db, student_id)
-        
-        if not is_profile_complete(profile):
-            raise HTTPException(
-                status_code=400,
-                detail="Profile incomplete. Please set target_role, company_type, skills, and weekly_study_hours before generating a roadmap."
-            )
-        
-        profile_data = _profile_to_dict(profile)
-        return generate_roadmap(student_id, profile_data, request)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to generate roadmap: {str(e)}")
+@router.get("/roadmaps/{roadmap_id}", response_model=RoadmapResponse)
+def detail(roadmap_id: str, db: Database, student: StudentId):
+    return service.load(db, student, roadmap_id)
 
 
-@router.get(
-    "",
-    response_model=RoadmapResponse,
-    summary="Get active roadmap",
-    description="Retrieves the currently active roadmap for the authenticated student.",
-)
-def get_roadmap_endpoint(
-    student_id: str = Depends(get_current_student_id),
-):
-    roadmap = get_roadmap(student_id)
-    if not roadmap:
-        raise HTTPException(status_code=404, detail="No active roadmap found. Generate one first.")
-    return roadmap
+@router.post("/roadmaps/{roadmap_id}/activate", response_model=RoadmapResponse)
+def activate(roadmap_id: str, db: Database, student: StudentId):
+    return service.activate(db, student, roadmap_id)
 
 
-@router.get(
-    "/history",
-    response_model=List[RoadmapResponse],
-    summary="Get roadmap history",
-    description="Retrieves all roadmap versions for the authenticated student.",
-)
-def get_roadmap_history_endpoint(
-    student_id: str = Depends(get_current_student_id),
-):
-    return get_roadmap_history(student_id)
+@router.patch("/roadmap/tasks/{task_id}/status")
+def status(task_id: str, request: TaskCompletionRequest, db: Database, student: StudentId):
+    task = service.update_task(db, student, task_id, request)
+    return {"message": "Task status updated", "task_id": task.id, "status": task.status}
 
 
-@router.get(
-    "/completion",
-    summary="Get roadmap completion percentage",
-    description="Returns the completion percentage based on completed task hours.",
-)
-def get_completion_endpoint(
-    student_id: str = Depends(get_current_student_id),
-):
-    percentage = get_completion_percentage(student_id)
-    return {"completion_percentage": round(percentage, 2)}
+@router.patch("/roadmap/tasks/{task_id}")
+@router.patch("/roadmaps/tasks/{task_id}")
+def edit(task_id: str, request: RoadmapTaskUpdate, db: Database, student: StudentId):
+    task = service.update_task(db, student, task_id, request)
+    return {
+        "message": "Task updated",
+        "task_id": task.id,
+        **RoadmapTaskResponse.model_validate(task).model_dump(),
+    }
 
 
-@router.patch(
-    "/tasks/{task_id}/status",
-    summary="Update task completion status",
-    description="Mark a task as completed or pending.",
-)
-def update_task_status_endpoint(
-    task_id: str,
-    request: TaskCompletionRequest,
-    student_id: str = Depends(get_current_student_id),
-):
-    task = update_task_status(student_id, task_id, request.status)
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    return {"message": "Task status updated", "task_id": task_id, "status": request.status.value}
+@router.post("/roadmap/adaptations", response_model=RoadmapAdaptationResponse)
+@router.post("/roadmaps/active/adaptations", response_model=RoadmapAdaptationResponse)
+def propose(request: RoadmapAdaptationCreate, db: Database, student: StudentId):
+    return service.propose(db, student, request)
 
 
-@router.patch(
-    "/tasks/{task_id}",
-    summary="Update task details",
-    description="Update task title, hours, success criteria, topic tags, or due date.",
-)
-def update_task_endpoint(
-    task_id: str,
-    data: RoadmapTaskUpdate,
-    student_id: str = Depends(get_current_student_id),
-):
-    task = update_task_details(student_id, task_id, data)
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    return {"message": "Task updated", "task_id": task_id}
+@router.get("/roadmap/adaptations", response_model=list[RoadmapAdaptationResponse])
+@router.get("/roadmaps/active/adaptations", response_model=list[RoadmapAdaptationResponse])
+def proposals(db: Database, student: StudentId):
+    return (
+        db.query(RoadmapAdaptation)
+        .join(Roadmap)
+        .filter(Roadmap.student_id == student, Roadmap.is_active.is_(True))
+        .order_by(RoadmapAdaptation.created_at.desc())
+        .all()
+    )
 
 
-@router.post(
-    "/adaptations",
-    summary="Create adaptation proposal",
-    description="Create a roadmap adaptation proposal from interview or resume analysis.",
-)
-def create_adaptation_endpoint(
-    data: RoadmapAdaptationCreate,
-    student_id: str = Depends(get_current_student_id),
-):
-    try:
-        adaptation = create_adaptation_proposal(student_id, data.source_type, data.source_id, data.proposed_tasks)
-        return {
-            "id": adaptation["id"],
-            "roadmap_id": adaptation["roadmap_id"],
-            "source_type": adaptation["source_type"],
-            "source_id": adaptation["source_id"],
-            "proposed_tasks": adaptation["proposed_tasks"],
-            "status": adaptation["status"],
-            "created_at": adaptation["created_at"],
-        }
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+@router.post("/roadmap/adaptations/{adaptation_id}/action")
+def decide(adaptation_id: str, action: RoadmapAdaptationAction, db: Database, student: StudentId):
+    item = service.decide(db, student, adaptation_id, action.action == "approve")
+    return {"message": "Adaptation " + item.status}
 
 
-@router.get(
-    "/adaptations",
-    summary="Get adaptation proposals",
-    description="Retrieve all adaptation proposals for the active roadmap.",
-)
-def get_adaptations_endpoint(
-    student_id: str = Depends(get_current_student_id),
-):
-    roadmap = get_roadmap(student_id)
-    if not roadmap:
-        return []
-    
-    # Get adaptations from in-memory storage
-    from app.modules.roadmap.service import _adaptations
-    roadmap_id = roadmap.id
-    adaptations = [a for a in _adaptations.values() if a.get("roadmap_id") == roadmap_id]
-    adaptations.sort(key=lambda x: x.get("created_at", ""), reverse=True)
-    
-    return [
-        {
-            "id": a["id"],
-            "roadmap_id": a["roadmap_id"],
-            "source_type": a["source_type"],
-            "source_id": a["source_id"],
-            "proposed_tasks": a["proposed_tasks"],
-            "status": a["status"],
-            "created_at": a["created_at"],
-        }
-        for a in adaptations
-    ]
-
-
-@router.post(
-    "/adaptations/{adaptation_id}/action",
-    summary="Approve or reject adaptation",
-    description="Approve to apply proposed tasks to roadmap, or reject.",
-)
-def adaptation_action_endpoint(
-    adaptation_id: str,
-    action: RoadmapAdaptationAction,
-    student_id: str = Depends(get_current_student_id),
-):
-    try:
-        if action.action == "approve":
-            apply_adaptation(student_id, adaptation_id)
-            return {"message": "Adaptation applied successfully"}
-        else:
-            reject_adaptation(student_id, adaptation_id)
-            return {"message": "Adaptation rejected"}
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+@router.post("/roadmaps/adaptations/{adaptation_id}/apply", response_model=RoadmapAdaptationResponse)
+def approve(adaptation_id: str, db: Database, student: StudentId):
+    return service.decide(db, student, adaptation_id, True)

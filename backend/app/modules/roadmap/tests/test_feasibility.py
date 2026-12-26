@@ -4,8 +4,7 @@ test_feasibility.py — Unit tests for deterministic feasibility checks.
 Run: uv run pytest app/modules/roadmap/tests/test_feasibility.py -v
 """
 
-import pytest
-from app.modules.roadmap.feasibility import check_feasibility, FeasibilityViolation
+from app.modules.roadmap.feasibility import FeasibilityViolation, check_feasibility
 
 
 class TestFeasibilityChecks:
@@ -46,7 +45,9 @@ class TestFeasibilityChecks:
         """A valid roadmap should produce zero error violations."""
         roadmap = self._base_roadmap()
         template = self._base_role_template()
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=template)
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=template
+        )
 
         error_violations = [v for v in violations if v.severity == "error"]
         assert len(error_violations) == 0
@@ -57,11 +58,19 @@ class TestFeasibilityChecks:
         """Total hours > weekly_hours * planning_weeks should error."""
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"] = [
-            {"title": f"Task {i}", "estimated_hours": 10.0, "success_criteria": "Done", "topic_tags": ["python"], "position": i}
+            {
+                "title": f"Task {i}",
+                "estimated_hours": 10.0,
+                "success_criteria": "Done",
+                "topic_tags": ["python"],
+                "position": i,
+            }
             for i in range(1, 6)  # 50 hours total
         ]
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "HOURS_EXCEED_BUDGET" for v in violations)
         assert any(v.severity == "error" for v in violations)
@@ -70,11 +79,25 @@ class TestFeasibilityChecks:
         """Exactly at budget should pass (no error)."""
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"] = [
-            {"title": "Task 1", "estimated_hours": 20.0, "success_criteria": "Done", "topic_tags": ["python"], "position": 1},
-            {"title": "Task 2", "estimated_hours": 20.0, "success_criteria": "Done", "topic_tags": ["sql"], "position": 2},
+            {
+                "title": "Task 1",
+                "estimated_hours": 20.0,
+                "success_criteria": "Done",
+                "topic_tags": ["python"],
+                "position": 1,
+            },
+            {
+                "title": "Task 2",
+                "estimated_hours": 20.0,
+                "success_criteria": "Done",
+                "topic_tags": ["sql"],
+                "position": 2,
+            },
         ]  # 40 hours = 10 * 4
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert not any(v.code == "HOURS_EXCEED_BUDGET" for v in violations)
 
@@ -85,7 +108,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"][0]["estimated_hours"] = 10.0
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "TASK_HOURS_OUT_OF_BOUNDS" for v in violations)
         assert any(v.severity == "error" for v in violations)
@@ -95,7 +120,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"][0]["estimated_hours"] = 0.1
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "TASK_HOURS_OUT_OF_BOUNDS" for v in violations)
 
@@ -104,7 +131,9 @@ class TestFeasibilityChecks:
         for hours in [0.5, 8.0]:
             roadmap = self._base_roadmap()
             roadmap["phases"][0]["tasks"][0]["estimated_hours"] = hours
-            violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+            violations = check_feasibility(
+                roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+            )
             assert not any(v.code == "TASK_HOURS_OUT_OF_BOUNDS" for v in violations)
 
     # --- Required Fields ---
@@ -114,7 +143,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"][0]["title"] = ""
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "MISSING_TASK_TITLE" for v in violations)
 
@@ -123,7 +154,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"][0]["success_criteria"] = ""
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "MISSING_SUCCESS_CRITERIA" for v in violations)
 
@@ -132,7 +165,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"][0]["title"] = "   "
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "MISSING_TASK_TITLE" for v in violations)
 
@@ -143,7 +178,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"].append({"name": "Empty Phase", "position": 2, "tasks": []})
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "EMPTY_PHASE" for v in violations)
 
@@ -152,7 +189,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["position"] = 2  # Should be 1
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "PHASE_POSITION_MISMATCH" for v in violations)
 
@@ -161,7 +200,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"][0]["position"] = 5  # Should be 1
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "TASK_POSITION_MISMATCH" for v in violations)
 
@@ -169,7 +210,9 @@ class TestFeasibilityChecks:
         """Roadmap with no tasks should error."""
         roadmap = {"title": "Empty", "target_role": "Backend Developer", "phases": []}
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert any(v.code == "EMPTY_ROADMAP" for v in violations)
 
@@ -182,7 +225,9 @@ class TestFeasibilityChecks:
         roadmap["phases"][0]["tasks"][0]["title"] = "Learn Unknown Topic"
         roadmap["phases"][0]["tasks"][0]["topic_tags"] = ["unknown_topic_xyz"]
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         warning = next((v for v in violations if v.code == "TASK_TOPIC_UNMATCHED"), None)
         assert warning is not None
@@ -193,7 +238,9 @@ class TestFeasibilityChecks:
         roadmap = self._base_roadmap()
         roadmap["phases"][0]["tasks"][0]["topic_tags"] = ["python"]
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert not any(v.code == "TASK_TOPIC_UNMATCHED" for v in violations)
 
@@ -203,7 +250,9 @@ class TestFeasibilityChecks:
         roadmap["phases"][0]["tasks"][0]["title"] = "Master Python Advanced Concepts"
         roadmap["phases"][0]["tasks"][0]["topic_tags"] = []
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         assert not any(v.code == "TASK_TOPIC_UNMATCHED" for v in violations)
 
@@ -219,13 +268,21 @@ class TestFeasibilityChecks:
                     "name": "Phase 1",
                     "position": 2,  # Wrong position
                     "tasks": [
-                        {"title": "", "estimated_hours": 10.0, "success_criteria": "", "topic_tags": ["unknown"], "position": 1}
+                        {
+                            "title": "",
+                            "estimated_hours": 10.0,
+                            "success_criteria": "",
+                            "topic_tags": ["unknown"],
+                            "position": 1,
+                        }
                     ],
                 }
             ],
         }
 
-        violations = check_feasibility(roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template())
+        violations = check_feasibility(
+            roadmap, weekly_hours=10, planning_weeks=4, role_template=self._base_role_template()
+        )
 
         codes = {v.code for v in violations}
         assert "PHASE_POSITION_MISMATCH" in codes
