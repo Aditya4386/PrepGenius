@@ -1,17 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.db.session import get_db
+
 from app.core.security import get_current_student_id
+from app.db.session import get_db
 from app.modules.auth.schemas import (
-    StudentRegister,
-    StudentLogin,
-    TokenResponse,
     StudentAuthResponse,
+    StudentLogin,
+    StudentRegister,
+    TokenResponse,
 )
 from app.modules.auth.service import (
-    register_student,
     authenticate_student,
     get_student_by_id,
+    register_student,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])

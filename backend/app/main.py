@@ -1,92 +1,119 @@
-from contextlib import asynccontextmanager
 import logging
-from fastapi import FastAPI
+from time import monotonic
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from app.core.config import settings
-from app.db.session import init_db
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm.exc import StaleDataError
+from starlette.exceptions import HTTPException
+
+from app.api.v1.endpoints.health import list_models
 from app.api.v1.router import api_router
-from app.shared.llm import LLMProvider, LLMTask, TASK_MODEL_MAP
+from app.core.config import settings
+from app.core.rate_limit import allow_ip
+from app.shared.llm import LLMConfigError, LLMError
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error.prepgenius")
+if settings.SENTRY_DSN:
+    import sentry_sdk
+
+    # Explicit, category-only reports. Never forward request bodies or provider errors.
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        environment=settings.ENVIRONMENT,
+        default_integrations=False,
+        auto_enabling_integrations=False,
+        send_default_pii=False,
+        max_breadcrumbs=0,
+    )
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Initialize MySQL tables on startup
+def report_failure(exc):
+    if settings.SENTRY_DSN:
+        sentry_sdk.capture_message("Backend failure: " + type(exc).__name__, level="error")
+
+
+app = FastAPI(title=settings.PROJECT_NAME, version="2.0.0")
+
+
+def failure(code, message, headers=None):
+    return JSONResponse({"detail": message, "status": code}, status_code=code, headers=headers)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request, exc):
+    return failure(exc.status_code, exc.detail, exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return failure(422, [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()])
+
+
+@app.exception_handler(LLMError)
+@app.exception_handler(LLMConfigError)
+@app.exception_handler(SQLAlchemyError)
+@app.exception_handler(StaleDataError)
+async def unavailable(request, exc):
+    logger.warning("Request failed (%s)", type(exc).__name__)
+    if isinstance(exc, (IntegrityError, StaleDataError)):
+        return failure(409, "Record changed. Reload and try again.")
+    report_failure(exc)
+    return failure(503, "Service temporarily unavailable. Please try again.")
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    start = monotonic()
+    if request.client and not allow_ip(request.client.host):
+        return failure(429, "Request limit exceeded.", {"Retry-After": "60"})
+    limit = (
+        settings.max_upload_size_bytes + 65536
+        if request.url.path.endswith("/resumes/analyze")
+        else 131072
+    )
+    too_large = failure(413, "Request body too large.")
+    length = request.headers.get("content-length", "0")
+    if not length.isdigit() or len(length) > 12 or int(length) > limit:
+        return too_large
+    if request.method in ("POST", "PATCH", "PUT", "DELETE"):
+        # Bound chunked uploads too, before multipart parsing or disk spooling.
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > limit:
+                return too_large
+            data.extend(chunk)
+        request._body = bytes(data)
     try:
-        logger.info("Initializing database tables...")
-        init_db()
-        logger.info("Database tables initialized successfully.")
-    except Exception as e:
-        logger.error(f"Database initialization warning: {e}")
-    yield
+        response = await call_next(request)
+    except Exception as exc:
+        logger.error("Unexpected failure (%s)", type(exc).__name__)
+        report_failure(exc)
+        return failure(500, "Internal server error.")
+    logger.info(
+        "%s %s %d %.3fs",
+        request.method,
+        getattr(request.scope.get("route"), "path", "unknown"),
+        response.status_code,
+        monotonic() - start,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
-app = FastAPI(
-    title=settings.PROJECT_NAME,
-    description="PrepGenius - Smart Unified System for Personalized Career Readiness (Module 1: Shared Student Profile)",
-    version="1.0.0",
-    lifespan=lifespan,
-)
-
-# CORS Middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
-
-# Mount Routers
 app.include_router(api_router, prefix=settings.API_V1_STR)
+app.get("/v1/models", include_in_schema=False)(list_models)
 
 
 @app.get("/health", tags=["Health"])
 def root_health():
-    return {
-        "status": "healthy",
-        "app": settings.PROJECT_NAME,
-        "version": "1.0.0",
-    }
-
-
-@app.get("/v1/models", tags=["Health"], include_in_schema=False)
-def root_list_models():
-    """OpenAI-compatible models endpoint for model discovery (root level)."""
-    models = []
-    seen = set()
-    
-    for task, config in TASK_MODEL_MAP.items():
-        provider = config.get("provider", LLMProvider.NVIDIA)
-        model = config.get("model", settings.NVIDIA_DEFAULT_MODEL)
-        key = f"{provider.value}/{model}"
-        
-        if key not in seen:
-            seen.add(key)
-            models.append({
-                "id": key,
-                "object": "model",
-                "owned_by": provider.value,
-                "permission": [],
-                "root": key,
-                "parent": None,
-            })
-    
-    # Add default model if not already included
-    default_key = f"{settings.LLM_PROVIDER}/{settings.NVIDIA_DEFAULT_MODEL if settings.LLM_PROVIDER == 'nvidia' else settings.GROQ_MODEL}"
-    if default_key not in seen:
-        models.append({
-            "id": default_key,
-            "object": "model",
-            "owned_by": settings.LLM_PROVIDER,
-            "permission": [],
-            "root": default_key,
-            "parent": None,
-        })
-    
-    return {
-        "object": "list",
-        "data": models,
-    }
+    return {"status": "healthy", "app": settings.PROJECT_NAME, "version": app.version}

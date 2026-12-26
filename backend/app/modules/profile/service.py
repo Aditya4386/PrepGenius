@@ -1,6 +1,8 @@
 import uuid
 from typing import Optional
+
 from sqlalchemy.orm import Session
+
 from app.modules.profile.models import Student, StudentProfile
 from app.modules.profile.schemas import ProfileUpdate
 
@@ -79,30 +81,36 @@ def upsert_student_profile(
     profile = student.profile
 
     if data.target_role is not None:
-        profile.target_role = data.target_role.value if hasattr(data.target_role, "value") else str(data.target_role)
+        profile.target_role = (
+            data.target_role.value if hasattr(data.target_role, "value") else str(data.target_role)
+        )
 
     if data.company_type is not None:
-        profile.company_type = data.company_type.value if hasattr(data.company_type, "value") else str(data.company_type)
+        profile.company_type = (
+            data.company_type.value if hasattr(data.company_type, "value") else str(data.company_type)
+        )
 
-    if data.target_companies is not None:
+    if "target_companies" in data.model_fields_set and data.target_companies is not None:
         profile.target_companies = [c.strip() for c in data.target_companies if c.strip()]
 
     if data.career_goal is not None:
         profile.career_goal = data.career_goal.strip()
 
-    if data.weekly_study_hours is not None:
+    if "weekly_study_hours" in data.model_fields_set and data.weekly_study_hours is not None:
         profile.weekly_study_hours = data.weekly_study_hours
 
-    if data.preparation_deadline is not None:
+    if "preparation_deadline" in data.model_fields_set:
         profile.preparation_deadline = data.preparation_deadline
 
-    if data.skills is not None:
+    if "skills" in data.model_fields_set and data.skills is not None:
         profile.skills = [s.model_dump() for s in data.skills]
 
-    if data.education is not None:
+    if "education" in data.model_fields_set and data.education is not None:
         profile.education = [e.model_dump() for e in data.education]
 
-    db.commit()
+    from app.modules.dashboard.service import record
+
+    record(db, student_id, "profile_updated", profile)
     db.refresh(profile)
     return profile
 

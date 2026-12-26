@@ -1,88 +1,71 @@
-import logging
-from typing import Optional
-from fastapi import Header, HTTPException, status
-import jwt
-from app.core.config import settings
+from functools import lru_cache
+from typing import Annotated
 
-logger = logging.getLogger(__name__)
+import jwt
+from fastapi import Depends, Header, HTTPException
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.db.session import get_db
+from app.modules.profile.service import get_or_create_student
+
+
+@lru_cache(maxsize=2)
+def jwks(url):
+    return jwt.PyJWKClient(url, timeout=5)
+
+
+def subject(token: str) -> str:
+    if settings.DEV_MOCK_AUTH and (token.startswith(("mock_", "dev_")) or token == "test_token"):
+        return token
+    options = {"require": ["sub", "exp"]}
+    if jwt.get_unverified_header(token).get("alg") == "HS256":
+        claims = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"], options=options)
+        if claims["sub"].startswith("std_"):
+            return claims["sub"]
+    elif settings.CLERK_JWKS_URL and settings.CLERK_JWT_ISSUER:
+        key = jwks(settings.CLERK_JWKS_URL).get_signing_key_from_jwt(token)
+        claims = jwt.decode(
+            token,
+            key.key,
+            algorithms=["RS256"],
+            issuer=settings.CLERK_JWT_ISSUER,
+            options={**options, "verify_aud": False},
+        )
+        if claims.get("azp") and claims["azp"] not in settings.CORS_ORIGINS:
+            raise jwt.InvalidTokenError()
+        if not claims["sub"].startswith("std_"):
+            return claims["sub"]
+    raise jwt.InvalidTokenError()
 
 
 def get_current_student_id(
-    authorization: Optional[str] = Header(None, description="Bearer <token>")
+    db: Session = Depends(get_db), authorization: str | None = Header(None)
 ) -> str:
-    """
-    Extracts and validates the student ID from the Clerk JWT bearer token.
-    Strictly enforces identity via token claims; client-supplied IDs are never trusted.
-    """
-    if not authorization:
-        if settings.DEV_MOCK_AUTH:
-            logger.info("No Authorization header provided, using dev mock student ID")
-            return "student_dev_local_001"
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authorization header missing",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authorization format. Must be 'Bearer <token>'",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    token = parts[1].strip()
-
-    # 1. Try decoding as Native PrepGenius JWT token
     try:
-        payload = jwt.decode(
-            token,
-            settings.JWT_SECRET,
-            algorithms=[settings.JWT_ALGORITHM],
-        )
-        student_id = payload.get("sub")
-        if student_id:
-            return student_id
-    except jwt.PyJWTError:
-        pass  # Fall through to Clerk / Dev mode verification
+        if not authorization and settings.DEV_MOCK_AUTH:
+            student_id = "student_dev_local_001"
+        else:
+            scheme, token = (authorization or "").split()
+            if scheme.lower() != "bearer":
+                raise jwt.InvalidTokenError()
+            student_id = subject(token)
+        if not student_id or len(student_id) > 255:
+            raise jwt.InvalidTokenError()
+    except (ValueError, jwt.PyJWTError, TypeError) as exc:
+        raise HTTPException(
+            401, "Invalid or expired authentication token.", headers={"WWW-Authenticate": "Bearer"}
+        ) from exc
+    try:
+        student = get_or_create_student(db, student_id)
+    except IntegrityError:
+        db.rollback()
+        student = get_or_create_student(db, student_id)
+    if not student.is_active:
+        raise HTTPException(403, "Inactive account.")
+    return student_id
 
-    # 2. Try Clerk JWT Verification (if configured)
-    if settings.CLERK_JWKS_URL or settings.CLERK_SECRET_KEY:
-        try:
-            if settings.CLERK_JWKS_URL:
-                jwks_client = jwt.PyJWKClient(settings.CLERK_JWKS_URL)
-                signing_key = jwks_client.get_signing_key_from_jwt(token)
-                payload = jwt.decode(
-                    token,
-                    signing_key.key,
-                    algorithms=["RS256"],
-                    issuer=settings.CLERK_JWT_ISSUER or None,
-                    options={"verify_aud": False},
-                )
-            else:
-                payload = jwt.decode(
-                    token,
-                    settings.CLERK_SECRET_KEY,
-                    algorithms=["HS256"],
-                    options={"verify_aud": False},
-                )
 
-            student_id = payload.get("sub")
-            if student_id:
-                return student_id
-        except jwt.PyJWTError as e:
-            logger.warning(f"Clerk JWT decode attempt failed: {e}")
-
-    # 3. Dev / Mock Auth Mode Handling
-    if settings.DEV_MOCK_AUTH:
-        # If token is a test identifier or local dev token
-        if token.startswith("mock_") or token.startswith("dev_") or token.startswith("std_") or token == "test_token":
-            return token
-
-    # If all verification attempts failed
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired authentication token. Please log in again.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+Database = Annotated[Session, Depends(get_db)]
+StudentId = Annotated[str, Depends(get_current_student_id)]

@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from enum import Enum
 from typing import List, Optional
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -81,7 +82,9 @@ class SkillItem(BaseModel):
 
 class EducationItem(BaseModel):
     institution: str = Field(..., min_length=1, max_length=200, description="University / College name")
-    degree: str = Field(..., min_length=1, max_length=100, description="Degree or diploma (e.g., B.Tech IT)")
+    degree: str = Field(
+        ..., min_length=1, max_length=100, description="Degree or diploma (e.g., B.Tech IT)"
+    )
     year_of_completion: Optional[int] = Field(None, ge=1970, le=2035, description="Graduation year")
     cgpa: Optional[float] = Field(None, ge=0.0, le=10.0, description="CGPA or percentage out of 10")
 
@@ -89,7 +92,9 @@ class EducationItem(BaseModel):
 class ProfileBase(BaseModel):
     target_role: Optional[TargetRoleEnum] = None
     company_type: Optional[CompanyTypeEnum] = None
-    target_companies: List[str] = Field(default_factory=list, description="Target companies (e.g. Google, TCS)")
+    target_companies: List[str] = Field(
+        default_factory=list, description="Target companies (e.g. Google, TCS)"
+    )
     career_goal: Optional[str] = Field(None, max_length=1000, description="Brief career objective")
     weekly_study_hours: Optional[float] = Field(
         default=10.0,
@@ -102,7 +107,9 @@ class ProfileBase(BaseModel):
         description="Target completion deadline date (YYYY-MM-DD)",
     )
     skills: List[SkillItem] = Field(default_factory=list, description="List of evaluated skills")
-    education: List[EducationItem] = Field(default_factory=list, description="Academic background records")
+    education: List[EducationItem] = Field(
+        default_factory=list, description="Academic background records"
+    )
 
 
 class ProfileUpdate(ProfileBase):

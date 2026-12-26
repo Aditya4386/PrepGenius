@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from app.db.session import get_db
+
 from app.core.security import get_current_student_id
+from app.db.session import get_db
 from app.modules.profile.schemas import ProfileResponse, ProfileUpdate
 from app.modules.profile.service import (
     get_student_profile,
-    upsert_student_profile,
     is_profile_complete,
+    upsert_student_profile,
 )
 
 router = APIRouter(prefix="/profile", tags=["Profile"])

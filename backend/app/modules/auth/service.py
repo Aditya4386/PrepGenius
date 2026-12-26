@@ -1,10 +1,12 @@
 import uuid
-from typing import Tuple, Optional
+from typing import Optional, Tuple
+
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+
+from app.modules.auth.schemas import StudentLogin, StudentRegister
+from app.modules.auth.security import create_access_token, hash_password, verify_password
 from app.modules.profile.models import Student, StudentProfile
-from app.modules.auth.schemas import StudentRegister, StudentLogin
-from app.modules.auth.security import hash_password, verify_password, create_access_token
 
 
 def register_student(db: Session, data: StudentRegister) -> Tuple[Student, str]:

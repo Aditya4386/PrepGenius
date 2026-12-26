@@ -3,13 +3,14 @@ test_profile.py — Integration tests for profile endpoints.
 """
 
 import pytest
+
 from app.modules.profile.schemas import (
-    ProfileUpdate,
-    SkillItem,
+    CompanyTypeEnum,
     EducationItem,
     ProficiencyEnum,
+    ProfileUpdate,
+    SkillItem,
     TargetRoleEnum,
-    CompanyTypeEnum,
 )
 
 
@@ -95,13 +96,18 @@ class TestProfileEndpoints:
 
     def test_update_profile_with_mock_auth(self, client):
         """Test that update profile works with dev mock auth."""
-        response = client.put("/api/v1/profile", json={
-            "target_role": "Backend Developer",
-            "company_type": "product",
-            "weekly_study_hours": 10.0,
-            "skills": [{"name": "Python", "level": "advanced"}],
-            "education": [{"institution": "Test Uni", "degree": "B.Tech", "year_of_completion": 2024}],
-        })
+        response = client.put(
+            "/api/v1/profile",
+            json={
+                "target_role": "Backend Developer",
+                "company_type": "product",
+                "weekly_study_hours": 10.0,
+                "skills": [{"name": "Python", "level": "advanced"}],
+                "education": [
+                    {"institution": "Test Uni", "degree": "B.Tech", "year_of_completion": 2024}
+                ],
+            },
+        )
         assert response.status_code == 200
         data = response.json()
         assert data["target_role"] == "Backend Developer"
