@@ -1,0 +1,254 @@
+[
+  {
+    "title": "Breadth-first and depth-first search",
+    "source_url": "kb://bfs-dfs",
+    "license": "internal",
+    "version": "1",
+    "content": "Breadth-first search (BFS) visits an unweighted graph one distance layer at a time using a queue. To find the fewest edges from A to D, enqueue A at distance zero, mark each neighbor on discovery and store its parent. Follow the parents back from D to recover the path. Depth-first search (DFS) uses recursion or an explicit stack to explore a branch before backtracking. It can find a path without guaranteeing the shortest one. With adjacency lists and visited markers, both take O(V + E) time."
+  },
+  {
+    "title": "Hash maps and two-sum",
+    "source_url": "kb://hash-map-two-sum",
+    "license": "internal",
+    "version": "1",
+    "content": "A hash map associates keys with values. To solve two-sum in one pass, check whether target minus the current number is in a map of earlier values to indices. Then insert the current number. For [3, 3] with target 6, the second 3 finds the first. Checking before insertion prevents reusing an index. With expected O(1) lookups and inserts the algorithm takes expected O(n) time and O(n) extra space. Many collisions can slow operations."
+  },
+  {
+    "title": "Dynamic programming with a recurrence",
+    "source_url": "kb://dynamic-programming-stairs",
+    "license": "internal",
+    "version": "1",
+    "content": "Dynamic programming reuses solutions to overlapping subproblems. If a student climbs one or two stairs per move, every route to stair n ends with a step from n-1 or n-2. Thus ways(n) = ways(n-1) + ways(n-2), with ways(0) = ways(1) = 1. Three stairs have three routes, namely 1+1+1, 1+2 and 2+1. A bottom-up loop performs O(n) additions and retains only the two previous counts. A memoized recursive solution caches each state and also uses call stack space."
+  },
+  {
+    "title": "Operating system processes and threads",
+    "source_url": "kb://processes-threads",
+    "license": "internal",
+    "version": "1",
+    "content": "A process has its own virtual address space. Threads in one process share its heap and open resources, while each thread has its own stack and execution state. Consider two threads incrementing a counter initially equal to 4. Both can read 4 and write 5, losing one update. An atomic increment or a lock around the whole read, modify and write operation prevents that race. Separate processes can coordinate using messages or explicitly shared memory."
+  },
+  {
+    "title": "TCP and UDP delivery guarantees",
+    "source_url": "kb://tcp-udp",
+    "license": "internal",
+    "version": "1",
+    "content": "TCP gives applications an ordered byte stream with retransmission and flow control. One write can span multiple reads, so a protocol carrying several messages needs framing such as a length prefix. UDP preserves individual datagram boundaries but provides no guarantee of delivery, order or duplicate suppression. In a live position display, each UDP packet might carry a sequence number so the receiver can ignore an older position that arrives late."
+  },
+  {
+    "title": "Idempotency keys for HTTP retries",
+    "source_url": "kb://http-idempotency",
+    "license": "internal",
+    "version": "1",
+    "content": "An idempotency key lets a backend recognize retries of the same operation. Suppose a POST creating an order commits, but the client times out before receiving its response. The client retries with the same key. Store the key, caller, request fingerprint and outcome atomically with the order. A uniqueness constraint on caller and key prevents two simultaneous retries from creating two orders. Replay the completed response for an identical request and reject reuse with different inputs."
+  },
+  {
+    "title": "Cache-aside reads and invalidation",
+    "source_url": "kb://cache-aside",
+    "license": "internal",
+    "version": "1",
+    "content": "With cache-aside, a backend reads the cache first. On a miss it reads the database, caches the value with a time to live (TTL) and returns it. After a profile edit commits, invalidate the cached profile. A slow earlier read can still refill the cache with stale data. Versioned entries can help reject that older value. If 100 requests miss the same key at once, share one in-flight load to reduce the load on the database."
+  },
+  {
+    "title": "Reliable queues and duplicate messages",
+    "source_url": "kb://queue-delivery",
+    "license": "internal",
+    "version": "1",
+    "content": "An at-least-once message queue may deliver a job more than once. A worker could commit a report and crash before acknowledging the message. Use a stable job ID and write the processed ID and report together in one database transaction. The next delivery can detect the completed job and acknowledge it safely. Retry temporary failures with bounded backoff. Route repeatedly failing jobs to a dead-letter queue so other work can continue."
+  },
+  {
+    "title": "Cursor pagination with a stable order",
+    "source_url": "kb://cursor-pagination",
+    "license": "internal",
+    "version": "1",
+    "content": "Cursor pagination uses the final row of one page as a boundary for the next. For a descending feed sorted by created_at and then id, fetch rows with created_at < t OR (created_at = t AND id < last_id). Here t and last_id identify the final row returned. Apply the same filters and ordering on every page. The unique ID handles ties. Offset pagination can repeat a row if a new entry appears above the previous page between requests."
+  },
+  {
+    "title": "Authentication and authorization",
+    "source_url": "kb://authentication-authorization",
+    "license": "internal",
+    "version": "1",
+    "content": "Authentication establishes the caller's identity. Authorization checks whether that caller can perform an action on a resource. When a student requests a saved interview, read the student ID from the verified session and query by both interview ID and owner ID. A valid login alone does not grant access to another student's interview. Use separate test accounts to confirm that a second student cannot read, edit or delete the first student's records."
+  },
+  {
+    "title": "React state updates and stale values",
+    "source_url": "kb://react-state",
+    "license": "internal",
+    "version": "2",
+    "content": "React functional state updates use the latest pending value, avoiding stale state in a callback. React gives each render a snapshot of state. If count is 4, two calls to setCount(count + 1) in one click handler both request 5. Two calls to setCount(c => c + 1) apply the updater functions in order, giving 6. Keep updater functions pure. A functional update handles dependencies on the previous value of that state variable. Other captured variables can still be stale."
+  },
+  {
+    "title": "Browser event loop and microtasks",
+    "source_url": "kb://event-loop",
+    "license": "internal",
+    "version": "1",
+    "content": "In a browser, synchronous JavaScript runs on the current call stack. When it finishes, queued microtasks such as resolved promise callbacks run before the next timer task. If a script logs A, schedules a zero-delay timer to log B, schedules a resolved promise callback to log C, then logs D, the usual output is A D C B. A long synchronous loop blocks input handling and rendering. Split heavy work into smaller tasks or use a worker."
+  },
+  {
+    "title": "Search suggestions and stale responses",
+    "source_url": "kb://stale-search-results",
+    "license": "internal",
+    "version": "1",
+    "content": "A search box can show stale results if a slow request for 'ca' finishes after a faster request for 'cat'. Debouncing reduces the number of requests by waiting for a pause in typing. To preserve response order, attach an increasing request number to each query and update results only when that number still matches the latest one. Cancel obsolete requests when possible. Test by deliberately resolving two requests in reverse order."
+  },
+  {
+    "title": "Accessible forms and keyboard navigation",
+    "source_url": "kb://accessible-forms",
+    "license": "internal",
+    "version": "1",
+    "content": "For an accessible web form, associate a visible label with each input and use native controls for keyboard interaction. If a date is invalid, explain the required format in text, mark the input with aria-invalid and reference the message with aria-describedby. After submission, guide focus to the error summary or the first invalid field. Test the entire form with Tab, Shift+Tab and Enter and make sure keyboard focus stays visible."
+  },
+  {
+    "title": "SQL WHERE and HAVING",
+    "source_url": "kb://sql-where-having",
+    "license": "internal",
+    "version": "1",
+    "content": "WHERE filters individual rows before grouping. HAVING filters groups after aggregation. To find students who completed at least three tasks, use SELECT student_id, COUNT(*) AS completed FROM tasks WHERE status = 'completed' GROUP BY student_id HAVING COUNT(*) >= 3. A student with two completed and five pending tasks is excluded because the WHERE clause removes the five pending rows before counting."
+  },
+  {
+    "title": "SQL window functions and tied ranks",
+    "source_url": "kb://sql-window-ranking",
+    "license": "internal",
+    "version": "2",
+    "content": "In SQL, RANK and DENSE_RANK give equal ranks to rows that tie on the window ordering. The difference is how they handle the next rank after a tie. RANK skips positions for ties. DENSE_RANK has no gaps between distinct values. For scores 90, 90 and 80, RANK() OVER (ORDER BY score DESC) returns 1, 1, 3 while DENSE_RANK() gives 1, 1, 2. To return all tied rows in the two highest distinct score groups, filter DENSE_RANK <= 2 in an outer query. For exactly two rows use ROW_NUMBER with a unique tiebreaker."
+  },
+  {
+    "title": "Composite database indexes and query plans",
+    "source_url": "kb://sql-composite-index",
+    "license": "internal",
+    "version": "1",
+    "content": "A composite B-tree index orders entries by its columns from left to right. For a query filtering on student_id and sorting by created_at, an index on (student_id, created_at) can locate a student's contiguous range and scan it in time order. A filter on created_at alone may require scanning many student ranges. Use EXPLAIN to inspect index selection, row estimates and sorting. Extra indexes also consume storage and add work to writes."
+  },
+  {
+    "title": "Database normalization and functional dependencies",
+    "source_url": "kb://sql-normalization",
+    "license": "internal",
+    "version": "1",
+    "content": "Database normalization reduces duplicate facts and update anomalies. In Enrollment(student_id, course_id, course_title, grade), suppose the pair (student_id, course_id) is the key and course_id alone determines course_title. A course rename would require updating many enrollment rows. Create Course(course_id, course_title) and keep Enrollment(student_id, course_id, grade) with a foreign key to Course. Now each title has one place to change, while each grade remains tied to its enrollment."
+  },
+  {
+    "title": "SQL NULL and missing values",
+    "source_url": "kb://sql-null",
+    "license": "internal",
+    "version": "1",
+    "content": "SQL uses three-valued logic. The expression score = NULL evaluates to unknown, so use score IS NULL to find missing scores. With scores 80, NULL and 0, COUNT(*) returns 3, COUNT(score) returns 2 and AVG(score) returns 40. Replacing NULL with zero changes the average to about 26.67. Decide whether a missing value means unattempted, unavailable or a genuine zero before applying COALESCE."
+  },
+  {
+    "title": "A/B testing and conversion rates",
+    "source_url": "kb://ab-testing",
+    "license": "internal",
+    "version": "1",
+    "content": "An A/B test compares a control and a treatment by randomly assigning eligible units. Choose the success metric, sample size and stopping rule before looking at results. If 50 of 1,000 control users and 60 of 1,000 treatment users convert, the rates are 5% and 6%. The absolute increase is one percentage point and the relative increase is 20%. Report uncertainty before claiming an effect and check whether errors or abandonment also changed."
+  },
+  {
+    "title": "Cohort retention analysis",
+    "source_url": "kb://cohort-retention",
+    "license": "internal",
+    "version": "1",
+    "content": "A retention cohort groups people by a shared starting event, such as their first signup week. To calculate week-one retention, divide the distinct people who returned during the next week by the original cohort size. If 40 of 100 signups returned for 90 total sessions, retention is 40%. Exclude cohorts that have yet to finish their observation window from comparisons. Apply the same activity definition and time zone across cohorts."
+  },
+  {
+    "title": "Mean, median and outliers",
+    "source_url": "kb://mean-median",
+    "license": "internal",
+    "version": "1",
+    "content": "The arithmetic mean divides a sum by the number of observations. The median is the middle value after sorting, or the average of the middle pair for an even count. For response times of 10, 11, 12, 13 and 154 milliseconds, the mean is 40 ms and the median is 12 ms. The long delay affects the mean strongly. A dashboard can show the median for typical requests and a high percentile for slower requests, alongside the sample size."
+  },
+  {
+    "title": "Pandas data cleaning and duplicate rows",
+    "source_url": "kb://pandas-cleaning",
+    "license": "internal",
+    "version": "1",
+    "content": "Start data cleaning by defining what one row represents. In a pandas order export, inspect rows flagged by df.duplicated(subset=['order_id'], keep=False). Multiple rows might be legitimate line items. If one row represents one item, include the item ID in the key before removing duplicates. Standardize timestamps and data types, count missing values and reconcile totals against the source. Document the rule used for every removed row."
+  },
+  {
+    "title": "Overfitting and regularization",
+    "source_url": "kb://ml-overfitting",
+    "license": "internal",
+    "version": "1",
+    "content": "Overfitting occurs when a model learns patterns specific to the training sample and generalizes poorly. Compare training and validation scores using the same metric. For example, 99% training accuracy and 73% validation accuracy suggest checking for high variance, a distribution shift or an inconsistent split. Try a simpler model, stronger regularization or early stopping. Compare changes on the validation set and reserve the test set for the final estimate."
+  },
+  {
+    "title": "Classification thresholds and F1 score",
+    "source_url": "kb://ml-f1-score",
+    "license": "internal",
+    "version": "1",
+    "content": "A binary classifier converts scores to labels using a threshold. Lowering the threshold can increase recall while introducing more false positives. When a model returns 8 true positives, 2 false positives and 4 false negatives, precision is 8/10, recall is 8/12 and F1 is 16/22, about 0.73. F1 is the harmonic mean of precision and recall. Choose a threshold on validation data using the real relative costs of the two error types."
+  },
+  {
+    "title": "Vector embeddings and cosine similarity",
+    "source_url": "kb://vector-cosine",
+    "license": "internal",
+    "version": "1",
+    "content": "Vector embeddings represent items such as sentences as lists of numbers. Cosine similarity equals the dot product divided by the product of the vector lengths. Two identical nonzero vectors have similarity 1. The vectors [1, 0] and [0, 1] have similarity 0. Cosine distance is one minus cosine similarity, so smaller distances indicate closer vectors. Encode documents and queries with compatible models and dimensions before searching."
+  },
+  {
+    "title": "Retrieval-augmented generation and evidence",
+    "source_url": "kb://rag-evidence",
+    "license": "internal",
+    "version": "1",
+    "content": "Retrieval-augmented generation (RAG) supplies relevant documents to a language model before it answers. Split source documents into passages, embed them, retrieve candidates for a question and rank them for relevance. If a user asks for a refund deadline, an article describing payment methods alone is inadequate. Search for better evidence or say the deadline is unknown. Evaluate retrieval by checking whether the right passage appears in the top k and evaluate faithfulness by checking each claim against its citation."
+  },
+  {
+    "title": "Data drift and concept drift",
+    "source_url": "kb://ml-drift",
+    "license": "internal",
+    "version": "1",
+    "content": "Data drift means the input distribution has changed. A delivery-time model may start seeing more rural routes. Concept drift means the relationship between inputs and the target changes, such as a new dispatch policy making the same routes faster. Compare feature distributions with a reference period, then inspect prediction errors by segment as labels arrive. Investigate broken measurements and changes in traffic mix before deciding to retrain."
+  },
+  {
+    "title": "Unit, integration and end-to-end tests",
+    "source_url": "kb://test-levels",
+    "license": "internal",
+    "version": "1",
+    "content": "Unit tests exercise a small behavior in isolation. An integration test checks components working together, such as a repository persisting a task in a test database. An end-to-end test follows a user's workflow through the application. For a readiness dashboard, unit-test the score formula, verify that a database update changes completed hours, then sign in and complete a task through the user interface. Each test catches failures at a different boundary."
+  },
+  {
+    "title": "Boundary value analysis in testing",
+    "source_url": "kb://boundary-testing",
+    "license": "internal",
+    "version": "1",
+    "content": "Boundary value analysis checks points near a rule's limits. If a form accepts an integer from 1 through 10, test 0, 1, 2, 9, 10 and 11. Include missing values, fractions and text to check type validation separately. Assert both the returned error and the absence of side effects. For a rejected submission, confirm that the saved record still contains its earlier value."
+  },
+  {
+    "title": "Debugging intermittent failures",
+    "source_url": "kb://debugging-failures",
+    "license": "internal",
+    "version": "1",
+    "content": "To debug a failure, record the exact input, environment, expected result and observed result. Reduce the example until only the failing behavior remains. If a test passes alone and fails after another test, inspect shared state, clocks and reused test data. Run the two tests in both orders to check the hypothesis. Add a regression test that reproduces the original failure, fix the cause and rerun the affected suite."
+  },
+  {
+    "title": "Behavioral interview answers with STAR",
+    "source_url": "kb://interview-star",
+    "license": "internal",
+    "version": "1",
+    "content": "STAR structures a behavioral interview answer around Situation, Task, Action and Result. For a disagreement about a slow report, describe the deadline and your responsibility, then explain how you compared two queries on the same dataset and shared the findings with your team. State what the team chose and what you observed afterward. Highlight your own contribution and use numbers only when you can explain how you measured them."
+  },
+  {
+    "title": "Explaining a coding interview solution",
+    "source_url": "kb://coding-interview",
+    "license": "internal",
+    "version": "1",
+    "content": "In a coding interview, clarify constraints and walk through an example before writing code. For a first non-repeating character problem, ask whether case matters and what to return when every character repeats. Count occurrences in one pass and scan the original string in order in a second pass. For 'swiss' the answer is 'w'. Explain why the second pass preserves the earliest position and test an empty string, all duplicates and a single character."
+  },
+  {
+    "title": "Defending a project in a technical interview",
+    "source_url": "kb://project-interview",
+    "license": "internal",
+    "version": "1",
+    "content": "When discussing a project, describe who needed it, the problem they faced and the part you built. Trace one concrete action through the interface, API and database. For a study tracker, explain how marking a task complete changes a progress calculation. Describe one alternative design you considered, the constraint behind your choice and a test that would expose a failure. Distinguish deployed behavior from work you have only tested locally."
+  },
+  {
+    "title": "Writing evidence-based resume bullets",
+    "source_url": "kb://resume-bullets",
+    "license": "internal",
+    "version": "1",
+    "content": "A useful resume project bullet names the action, technical method and observed result. Replace a vague phrase like 'worked on the backend' with a specific statement such as 'Added pagination to the orders API and tested tied timestamps with integration tests' if that describes your actual work. When you have measurements, include the baseline, outcome and test conditions. Without numbers, cite a verifiable deliverable such as a released feature, reproducible test or documented fix."
+  },
+  {
+    "title": "Matching a resume to a job description",
+    "source_url": "kb://resume-job-match",
+    "license": "internal",
+    "version": "1",
+    "content": "To tailor a resume to a job description, list required skills separately from preferred skills and find a concrete project or experience supporting each match. For a role asking for SQL window functions, describe a ranking query you implemented and the business question it answered. Keep headings clear and check that the exported PDF yields readable text in order. An automated resume match score estimates overlap with the supplied description and cannot guarantee selection."
+  }
+]

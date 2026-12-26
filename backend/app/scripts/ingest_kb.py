@@ -1,257 +1,186 @@
-#!/usr/bin/env python
-"""
-ingest_kb.py — Knowledge Base ingestion CLI for PrepGenius.
-
-Loads trusted source documents, chunks them, embeds with sentence-transformers,
-and upserts into TiDB kb_chunks with VECTOR(384) embeddings.
-
-Usage:
-    python -m app.scripts.ingest_kb --source-dir knowledge_base/
-    python -m app.scripts.ingest_kb --file knowledge_base/python_basics.md --title "Python Basics" --url "https://example.com"
-"""
+"""Ingest approved, versioned notes from the CLI. No HTTP upload path."""
 
 import argparse
 import hashlib
 import json
-import os
-import sys
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Dict, Any, Optional
 
-# Add project root to path
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import Session
+from sqlalchemy import func
 
 from app.core.config import settings
-from app.db.base import Base
-from app.modules.learning.models import KBDocument, KBChunk
+from app.db.session import SessionLocal, register_models
+from app.modules.learning.models import KBChunk, KBDocument
+from app.modules.learning.retrieval import get_embedder
 
 
-# Lazy import for heavy dependencies
-def get_embedder():
-    from sentence_transformers import SentenceTransformer
-    return SentenceTransformer(settings.EMBEDDING_MODEL)
+def load_documents(source_dir: Path, single=None):
+    for path in [single] if single else sorted(source_dir.rglob("*")):
+        if path.suffix.lower() not in (".md", ".txt", ".pdf", ".json") or not path.is_file():
+            continue
+        if path.suffix.lower() == ".json":
+            data = json.loads(path.read_text(encoding="utf8"))
+            for entry in data if isinstance(data, list) else [data]:
+                if not all(
+                    entry.get(k) for k in ("title", "source_url", "license", "version", "content")
+                ):
+                    raise ValueError(f"Incomplete source metadata: {path.name}")
+                yield entry
+            continue
+        if path.suffix.lower() == ".pdf":
+            import pymupdf
+
+            with pymupdf.open(path) as doc:
+                pages = [page.get_text() for page in doc]
+        else:
+            pages = [path.read_text(encoding="utf8")]
+        yield dict(
+            title=path.stem,
+            source_url="kb://" + path.relative_to(source_dir).as_posix(),
+            license="internal",
+            version="1",
+            content="\n".join(pages),
+            pages=pages if path.suffix.lower() == ".pdf" else None,
+        )
 
 
-def get_text_splitter():
-    from langchain.text_splitter import RecursiveCharacterTextSplitter
-    return RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=200,
-        length_function=len,
-        separators=["\n\n", "\n", ". ", " ", ""],
-    )
-
-
-def compute_content_hash(text: str) -> str:
-    """Compute SHA-256 hash of content for idempotent upsert."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def load_documents(source_dir: Path) -> List[Dict[str, Any]]:
-    """Load all supported documents from source directory."""
-    documents = []
-    supported_extensions = {".md", ".txt", ".pdf", ".html", ".json"}
-
-    for file_path in source_dir.rglob("*"):
-        if file_path.is_file() and file_path.suffix.lower() in supported_extensions:
-            try:
-                if file_path.suffix.lower() == ".pdf":
-                    import pymupdf as fitz
-                    doc = fitz.open(str(file_path))
-                    text = ""
-                    for page in doc:
-                        text += page.get_text()
-                    doc.close()
-                else:
-                    text = file_path.read_text(encoding="utf-8")
-
-                if text.strip():
-                    documents.append({
-                        "title": file_path.stem.replace("_", " ").replace("-", " ").title(),
-                        "source_url": "",
-                        "license": "internal",
-                        "version": "1.0",
-                        "content": text,
-                        "file_path": str(file_path),
-                    })
-            except Exception as e:
-                print(f"Warning: Failed to load {file_path}: {e}", file=sys.stderr)
-
-    return documents
-
-
-def chunk_document(text: str, chunk_size: int = 1000, overlap: int = 200) -> List[Dict[str, Any]]:
-    """Split document into overlapping chunks with metadata."""
-    splitter = get_text_splitter()
-    chunks = splitter.split_text(text)
-
-    result = []
-    for i, chunk_text in enumerate(chunks):
-        result.append({
-            "chunk_index": i,
-            "page": None,  # Could be enhanced for PDFs
-            "text": chunk_text.strip(),
-            "metadata": {"chunk_size": len(chunk_text)},
-        })
-    return result
-
-
-def embed_chunks(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Generate embeddings for all chunks."""
-    embedder = get_embedder()
-    texts = [c["text"] for c in chunks]
-    embeddings = embedder.encode(texts, normalize_embeddings=True, show_progress_bar=True)
-
-    for i, embedding in enumerate(embeddings):
-        chunks[i]["embedding"] = embedding.tolist()
-
+def chunk_document(text, chunk_size=900, overlap=150):
+    if not 0 <= overlap < chunk_size:
+        raise ValueError("Require 0 <= overlap < chunk size")
+    text = " ".join(text.split())
+    chunks = []
+    start = 0
+    while start < len(text):
+        end = min(start + chunk_size, len(text))
+        if end < len(text):
+            boundary = text.rfind(" ", start + overlap + 1, end)
+            if boundary > start:
+                end = boundary
+        chunks.append(
+            dict(
+                chunk_index=len(chunks),
+                text=text[start:end],
+                page=None,
+                metadata={"chunk_size": end - start},
+            )
+        )
+        if end == len(text):
+            break
+        start = end - overlap
     return chunks
 
 
-def upsert_document(db: Session, doc_data: Dict[str, Any], chunks: List[Dict[str, Any]]) -> KBDocument:
-    """Upsert document and its chunks idempotently by content hash."""
-    full_text = " ".join(c["text"] for c in chunks)
-    content_hash = compute_content_hash(full_text)
+def ingest(db, data, chunk_size=900, overlap=150):
+    return bool(ingest_many(db, [data], chunk_size, overlap))
 
-    # Check if document with same content hash exists
-    existing_doc = db.query(KBDocument).filter(KBDocument.content_hash == content_hash).first()
 
-    if existing_doc:
-        print(f"Document '{doc_data['title']}' already exists (hash match), skipping...")
-        return existing_doc
+def document_chunks(data, chunk_size, overlap):
+    chunks = []
+    for number, page in enumerate(data.get("pages") or [data["content"]], 1):
+        for part in chunk_document(page, chunk_size, overlap):
+            chunks.append(
+                {**part, "chunk_index": len(chunks), "page": number if data.get("pages") else None}
+            )
+    if not chunks:
+        raise ValueError("Document contains no text")
+    return chunks
 
-    # Create new document
-    doc = KBDocument(
-        title=doc_data["title"],
-        source_url=doc_data.get("source_url", ""),
-        license=doc_data.get("license", "internal"),
-        version=doc_data.get("version", "1.0"),
-        content_hash=content_hash,
+
+def ingest_many(db, documents, chunk_size=900, overlap=150):
+    """Read versions together and encode only changed or incomplete documents."""
+    by_url = {doc["source_url"]: doc for doc in documents}
+    if len(by_url) != len(documents):
+        raise ValueError("Duplicate knowledge source URL")
+    if any(not url.startswith(("kb://", "https://", "http://")) for url in by_url):
+        raise ValueError("Invalid knowledge source URL")
+    docs = db.query(KBDocument).filter(KBDocument.source_url.in_(list(by_url))).all()
+    existing = {doc.source_url: doc for doc in docs}
+    if len(existing) != len(docs):
+        raise ValueError("Multiple stored documents share a source URL")
+    counts = dict(
+        db.query(KBChunk.document_id, func.count(KBChunk.embedding))
+        .filter(KBChunk.document_id.in_([doc.id for doc in docs]))
+        .group_by(KBChunk.document_id)
+        .all()
     )
-    db.add(doc)
-    db.flush()  # Get doc.id
-
-    # Create chunks with embeddings
-    for chunk_data in chunks:
-        chunk = KBChunk(
-            document_id=doc.id,
-            chunk_index=chunk_data["chunk_index"],
-            page=chunk_data["page"],
-            text=chunk_data["text"],
-            metadata=chunk_data["metadata"],
-            embedding=json.dumps(chunk_data["embedding"]),  # Store as JSON string
+    changes = []
+    for url, data in by_url.items():
+        digest = hashlib.sha256(
+            json.dumps([data, chunk_size, overlap, settings.EMBEDDING_MODEL], sort_keys=True).encode()
+        ).hexdigest()
+        doc = existing.get(url)
+        chunks = document_chunks(data, chunk_size, overlap)
+        if doc and doc.content_hash == digest and counts.get(doc.id) == len(chunks):
+            continue
+        changes.append((doc or KBDocument(source_url=url), data, digest, chunks))
+    if not changes:
+        return 0
+    text = [chunk["text"] for _, _, _, chunks in changes for chunk in chunks]
+    vectors = get_embedder().encode(text, normalize_embeddings=True)
+    if len(vectors) != len(text) or any(len(v) != 384 for v in vectors):
+        raise ValueError("Each chunk must have one 384-dimensional embedding")
+    replaced = [doc.id for doc, *_ in changes if doc.id]
+    if replaced:
+        db.query(KBChunk).filter(KBChunk.document_id.in_(replaced)).delete(synchronize_session=False)
+    for doc, data, digest, _ in changes:
+        doc.content_hash = digest
+        doc.indexed_at = datetime.now(timezone.utc)
+        doc.title = data["title"]
+        doc.version = data["version"]
+        doc.license = data["license"]
+        db.add(doc)
+    db.flush()
+    parts = ((doc.id, chunk) for doc, _, _, chunks in changes for chunk in chunks)
+    for (document_id, chunk), vector in zip(parts, vectors, strict=True):
+        db.add(
+            KBChunk(
+                document_id=document_id,
+                chunk_index=chunk["chunk_index"],
+                page=chunk["page"],
+                text=chunk["text"],
+                chunk_metadata=chunk["metadata"],
+                embedding=json.dumps(vector.tolist(), allow_nan=False),
+            )
         )
-        db.add(chunk)
-
-    db.commit()
-    db.refresh(doc)
-    print(f"Inserted document: {doc.title} ({len(chunks)} chunks)")
-    return doc
+    db.flush()
+    return len(changes)
 
 
-def create_vector_index(db: Session):
-    """Create TiDB vector index on kb_chunks.embedding if not exists."""
-    try:
-        # TiDB-specific: Create vector index for cosine distance
-        db.execute(text("""
-            CREATE VECTOR INDEX IF NOT EXISTS idx_kb_chunk_embedding
-            ON kb_chunks (embedding)
-            USING HNSW
-            WITH (distance_type = 'cosine', M = 16, ef_construction = 200)
-        """))
-        db.commit()
-        print("Vector index created/verified on kb_chunks.embedding")
-    except Exception as e:
-        print(f"Note: Vector index creation skipped (may require TiDB 8.4+): {e}")
-        db.rollback()
-
-
-def ingest_directory(source_dir: str, recreate_index: bool = False):
-    """Main ingestion pipeline."""
-    source_path = Path(source_dir)
-    if not source_path.exists():
-        raise FileNotFoundError(f"Source directory not found: {source_dir}")
-
-    engine = create_engine(
-        settings.get_database_url(),
-        pool_pre_ping=True,
-        pool_recycle=3600,
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--source-dir", type=Path, default=Path(__file__).resolve().parents[2] / "knowledge_base"
     )
-    Base.metadata.create_all(bind=engine)
-
-    with Session(engine) as db:
-        if recreate_index:
-            create_vector_index(db)
-
-        documents = load_documents(source_path)
-        print(f"Found {len(documents)} documents to process")
-
-        for doc_data in documents:
-            print(f"Processing: {doc_data['title']}")
-            chunks = chunk_document(doc_data["content"])
-            chunks = embed_chunks(chunks)
-            upsert_document(db, doc_data, chunks)
-
-        print("Ingestion complete!")
-
-
-def ingest_single_file(file_path: str, title: str, source_url: str = "", license: str = "internal", version: str = "1.0"):
-    """Ingest a single file with metadata."""
-    path = Path(file_path)
-    if not path.exists():
-        raise FileNotFoundError(f"File not found: {file_path}")
-
-    if path.suffix.lower() == ".pdf":
-        import pymupdf as fitz
-        doc = fitz.open(str(path))
-        text = ""
-        for page in doc:
-            text += page.get_text()
-        doc.close()
+    parser.add_argument("--file", type=Path)
+    parser.add_argument("--title")
+    parser.add_argument("--url")
+    parser.add_argument("--license")
+    parser.add_argument("--version")
+    parser.add_argument("--chunk-size", type=int, default=900)
+    parser.add_argument("--overlap", type=int, default=150)
+    args = parser.parse_args()
+    register_models()
+    if args.file:
+        if not args.file.is_file():
+            parser.error("Missing input file")
+        docs = list(load_documents(args.file.parent, single=args.file))
+        if len(docs) > 1 and args.url:
+            parser.error("--url can only override a single document")
+        for doc in docs:
+            doc.update(
+                title=args.title or doc["title"],
+                source_url=args.url or doc["source_url"],
+                license=args.license or doc["license"],
+                version=args.version or doc["version"],
+            )
     else:
-        text = path.read_text(encoding="utf-8")
-
-    doc_data = {
-        "title": title,
-        "source_url": source_url,
-        "license": license,
-        "version": version,
-        "content": text,
-    }
-
-    engine = create_engine(
-        settings.get_database_url(),
-        pool_pre_ping=True,
-        pool_recycle=3600,
-    )
-    Base.metadata.create_all(bind=engine)
-
-    with Session(engine) as db:
-        chunks = chunk_document(text)
-        chunks = embed_chunks(chunks)
-        upsert_document(db, doc_data, chunks)
-        print(f"Single file ingestion complete: {title} ({len(chunks)} chunks)")
+        docs = list(load_documents(args.source_dir))
+    if not docs:
+        parser.error("No documents found")
+    with SessionLocal.begin() as db:
+        count = ingest_many(db, docs, args.chunk_size, args.overlap)
+    print(f"Indexed {count} changed documents out of {len(docs)}.")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="PrepGenius Knowledge Base Ingestion")
-    parser.add_argument("--source-dir", type=str, help="Directory containing source documents")
-    parser.add_argument("--file", type=str, help="Single file to ingest")
-    parser.add_argument("--title", type=str, help="Document title (required with --file)")
-    parser.add_argument("--url", type=str, default="", help="Source URL")
-    parser.add_argument("--license", type=str, default="internal", help="License type")
-    parser.add_argument("--version", type=str, default="1.0", help="Document version")
-    parser.add_argument("--recreate-index", action="store_true", help="Create vector index")
-
-    args = parser.parse_args()
-
-    if args.source_dir:
-        ingest_directory(args.source_dir, recreate_index=args.recreate_index)
-    elif args.file and args.title:
-        ingest_single_file(args.file, args.title, args.url, args.license, args.version)
-    else:
-        parser.print_help()
-        sys.exit(1)
+    main()

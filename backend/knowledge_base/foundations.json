@@ -1,0 +1,79 @@
+[
+  {
+    "title": "Data Structures Fundamentals",
+    "source_url": "kb://data-structures-fundamentals",
+    "license": "internal",
+    "version": "1",
+    "content": "A stack and a queue differ in removal order. A stack follows last in, first out (LIFO). Push adds an element at the top and pop removes that same end. A queue follows first in, first out (FIFO). Enqueue at the back and dequeue from the front. After adding A then B, a stack yields B and a queue yields A. Use a stack for undo operations and a queue for breadth-first traversal."
+  },
+  {
+    "title": "Distributed Systems Concepts",
+    "source_url": "kb://distributed-systems-concepts",
+    "license": "internal",
+    "version": "1",
+    "content": "The CAP theorem describes a trade-off in distributed systems during a network partition. Partition tolerance means handling lost communication between groups of replicas. Consistency here means linearizability, as if there were a single up-to-date copy. Availability requires every request reaching a working node to receive a non-error result. While partitioned, replicas cannot guarantee both. They can reject some requests to preserve consistency or risk stale results to remain available."
+  },
+  {
+    "title": "Python Internals",
+    "source_url": "kb://python-internals",
+    "license": "internal",
+    "version": "1",
+    "content": "Garbage collection in CPython uses reference counting and a cyclic garbage collector. When the reference count reaches zero an ordinary object can be reclaimed immediately. In a reference cycle, unreachable objects still hold references to one another. The cyclic collector identifies groups of tracked objects that cannot be reached from live references and makes reclaiming their memory possible. Exact collection timing depends on implementation and configuration."
+  },
+  {
+    "title": "Database Systems",
+    "source_url": "kb://database-systems",
+    "license": "internal",
+    "version": "1",
+    "content": "The ACID properties describe transaction guarantees. Atomicity means the entire transaction commits or none of its changes do. Consistency means correct transactions preserve database constraints. Isolation regulates which effects of concurrent operations are visible, with guarantees depending on the isolation level. Durability means committed changes survive failures as promised by the storage system. A bank transfer must debit and credit together to be atomic."
+  },
+  {
+    "title": "API Design Patterns",
+    "source_url": "kb://api-design-patterns",
+    "license": "internal",
+    "version": "1",
+    "content": "REST organizes an API around resources and representations, commonly using HTTP methods on endpoints such as GET /students/7. GraphQL exposes a typed schema. A client query selects exactly which fields it needs, often through one endpoint. REST can use HTTP caching directly. GraphQL can reduce over-fetching but requires deliberate handling of query complexity, caching and authorization on nested fields."
+  },
+  {
+    "title": "Algorithms and Complexity",
+    "source_url": "kb://algorithms-complexity",
+    "license": "internal",
+    "version": "1",
+    "content": "Binary search on a sorted array compares the target with the middle element and eliminates half of the remaining interval after each comparison. With constant-time random access, its worst-case time complexity is O(log n), because n divided by 2 repeatedly reaches one after about log base two of n steps. An iterative solution uses constant auxiliary space. The best case is O(1) when the first comparison succeeds."
+  },
+  {
+    "title": "System Design Interview Guide",
+    "source_url": "kb://system-design-interview",
+    "license": "internal",
+    "version": "1",
+    "content": "To prepare for a system design interview, practice clarifying requirements and constraints, estimating traffic and storage, and defining the data model and API. Sketch a simple architecture, then identify the first bottleneck under load. Discuss scalability, caching, replication, partitioning and failure recovery. Explain trade-offs and test the design against the original requirements. Practice explaining one request from client to storage and back."
+  },
+  {
+    "title": "Design Patterns",
+    "source_url": "kb://design-patterns",
+    "license": "internal",
+    "version": "1",
+    "content": "Dependency injection supplies dependencies from outside a component instead of making the component construct its own collaborators. For example, pass a repository through a service constructor. This form of inversion of control reduces coupling, supports swapping implementations and improves testability because a test can pass an in-memory substitute. Wiring responsibilities move to a composition root."
+  },
+  {
+    "title": "Analytics and SQL",
+    "source_url": "kb://analytics-sql",
+    "license": "internal",
+    "version": "1",
+    "content": "An inner join returns matching pairs of rows from both tables. A left join also retains unmatched left rows with null values for right columns. Before aggregating revenue, check the grain of each table. Joining an order to several line items duplicates the order total. Aggregate line items per order first, then join at matching grain. COUNT(column) ignores null values while COUNT(*) counts rows."
+  },
+  {
+    "title": "Model evaluation",
+    "source_url": "kb://model-evaluation",
+    "license": "internal",
+    "version": "1",
+    "content": "Split training, validation and test data before fitting preprocessing steps to prevent data leakage. Fit feature scaling on training data, apply those parameters to the other sets, choose models using validation results, and reserve the test set for the final estimate. Precision measures the fraction of predicted positives that are correct. Recall measures the fraction of actual positives found. Compare both for imbalanced classification."
+  },
+  {
+    "title": "Full-stack development",
+    "source_url": "kb://full-stack-development",
+    "license": "internal",
+    "version": "1",
+    "content": "A form submission starts with client-side checks for usability. The server authenticates the caller, validates fields and authorizes access to the requested record. Commit related changes in a transaction. Send a typed response and update the interface from saved values. Handle duplicate submissions with idempotency keys and show an actionable retry state when a request fails."
+  }
+]
