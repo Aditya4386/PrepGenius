@@ -1,0 +1,44 @@
+name: Backend
+on:
+  push:
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.8"
+          python-version: "3.12"
+      - run: uv lock --check
+      - run: |
+          uv venv --python 3.12
+          uv export --frozen --no-dev --no-emit-project --no-hashes --no-annotate > /tmp/locked.txt
+          grep -Ev '^(cuda-|nvidia-|triton==)' /tmp/locked.txt > /tmp/cpu.txt
+          uv pip install --torch-backend cpu -r /tmp/cpu.txt
+      - run: |
+          uvx ruff@0.17.8 check app tests migrations conftest.py
+          uvx ruff@0.17.8 format --check app tests migrations conftest.py
+      - run: .venv/bin/python -m pytest -q
+      - name: Verify migrated TiDB test database
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TEST_TIDB_URL: ${{ secrets.TEST_TIDB_URL }}
+        run: .venv/bin/python -m pytest -q tests/test_tidb.py
+      - name: Build backend image and check embedded model
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          docker build -t prepgenius-backend .
+          docker run --rm prepgenius-backend python -c "from app.modules.learning.retrieval import embed_query; assert len(embed_query('test')) == 384"

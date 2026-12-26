@@ -1,0 +1,14 @@
+*
+!app
+!app/**
+!alembic.ini
+!migrations
+!migrations/**
+!knowledge_base
+!knowledge_base/**
+!pyproject.toml
+!uv.lock
+**/__pycache__
+**/tests
+**/*.pyc
+**/.env
