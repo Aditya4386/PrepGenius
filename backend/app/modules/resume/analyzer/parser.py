@@ -12,12 +12,15 @@ Does NOT save anything to disk. Works entirely with bytes in memory.
 
 import pymupdf as fitz
 
+from app.core.config import settings
+
 PDF_MAGIC_BYTES = b"%PDF"
 MIN_MEANINGFUL_TEXT_LENGTH = 50
 
 
 class PDFParseError(Exception):
     """Raised when the PDF cannot be parsed for a known reason."""
+
     pass
 
 
@@ -47,17 +50,15 @@ def validate_and_extract_text(file_bytes: bytes, max_size_bytes: int) -> str:
     except Exception:
         raise PDFParseError("The PDF file is malformed and cannot be opened.")
 
-    if doc.page_count == 0:
-        doc.close()
-        raise PDFParseError("The PDF has no pages.")
-
-    all_text_parts = []
-    for page in doc:
-        page_text = page.get_text()
-        if page_text:
-            all_text_parts.append(page_text.strip())
-
-    doc.close()
+    with doc:
+        if doc.needs_pass or doc.is_encrypted:
+            raise PDFParseError("Password-protected PDFs are not supported.")
+        if not 1 <= doc.page_count <= settings.MAX_PDF_PAGES:
+            raise PDFParseError(f"Upload a PDF with 1 to {settings.MAX_PDF_PAGES} pages.")
+        try:
+            all_text_parts = [page.get_text().strip() for page in doc]
+        except Exception as exc:
+            raise PDFParseError("Unable to read PDF pages.") from exc
 
     full_text = "\n\n".join(all_text_parts).strip()
 

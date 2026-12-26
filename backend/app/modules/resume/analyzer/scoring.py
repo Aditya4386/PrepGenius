@@ -21,16 +21,45 @@ Scoring criteria (100 points total):
 import re
 
 KNOWN_HEADINGS = [
-    "education", "experience", "skills", "projects", "certifications",
-    "summary", "objective", "internship", "achievements", "work experience",
-    "technical skills", "publications", "volunteer",
+    "education",
+    "experience",
+    "skills",
+    "projects",
+    "certifications",
+    "summary",
+    "objective",
+    "internship",
+    "achievements",
+    "work experience",
+    "technical skills",
+    "publications",
+    "volunteer",
 ]
 
 ACTION_VERBS = [
-    "developed", "built", "designed", "implemented", "created", "managed",
-    "led", "improved", "optimized", "analyzed", "researched", "collaborated",
-    "automated", "deployed", "tested", "maintained", "contributed", "reduced",
-    "increased", "delivered", "launched", "architected", "engineered",
+    "developed",
+    "built",
+    "designed",
+    "implemented",
+    "created",
+    "managed",
+    "led",
+    "improved",
+    "optimized",
+    "analyzed",
+    "researched",
+    "collaborated",
+    "automated",
+    "deployed",
+    "tested",
+    "maintained",
+    "contributed",
+    "reduced",
+    "increased",
+    "delivered",
+    "launched",
+    "architected",
+    "engineered",
 ]
 
 ACHIEVEMENT_PATTERNS = [
@@ -98,7 +127,9 @@ def compute_ats_score(resume_text: str) -> tuple[int, list[str]]:
     elif word_count < 200:
         observations.append(f"Resume is very short ({word_count} words). Aim for at least 300 words.")
     else:
-        observations.append(f"Resume is very long ({word_count} words). Consider trimming to under 1500 words.")
+        observations.append(
+            f"Resume is very long ({word_count} words). Consider trimming to under 1500 words."
+        )
 
     verbs_found = [v for v in ACTION_VERBS if v in text_lower]
     if len(verbs_found) >= 5:
@@ -134,3 +165,38 @@ def compute_ats_score(resume_text: str) -> tuple[int, list[str]]:
         observations.append("Your resume passes all basic ATS readability checks.")
 
     return final_score, observations
+
+
+def score_resume(text, contacts, section_scores, description):
+    """Section 12.2 rubric. JD overlap uses distinct non-filler words."""
+
+    def keywords(s):
+        tokens = set(re.findall(r"[a-z][\w+#.-]*", s.casefold()))
+        return {t.rstrip(".") for t in tokens if len(t) > 1} - set(
+            "the and or for to with in on of an as at is are be we you our will have must required experience knowledge years using strong skills".split()
+        )
+
+    headings = sum(
+        bool(re.search(r"(?im)^\s*(?:(?:technical|professional|work|academic)\s+)?" + h + r"\b", text))
+        for h in (
+            "education",
+            "skills",
+            "projects?",
+            "experience|internships?",
+            "summary|objective",
+            "achievements?",
+        )
+    )
+    scores = [s for s in section_scores.values() if s is not None]
+    parts = {
+        "contact": 5 * contacts,
+        "sections": min(15, headings * 3),
+        "extraction": 5 * int(100 <= len(text.split()) <= 1500)
+        + 5 * int(text.isprintable() or "\ufffd" not in text),
+        "content": round(sum(scores) / max(1, len(scores)) / 2, 2),
+    }
+    if description:
+        required = keywords(description)
+        parts["keyword_overlap"] = round(15 * len(keywords(text) & required) / max(1, len(required)), 2)
+    possible = 100 if description else 85
+    return round(100 * sum(parts.values()) / possible), {**parts, "possible": possible}

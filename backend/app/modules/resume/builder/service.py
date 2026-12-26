@@ -1,300 +1,114 @@
-"""
-service.py — Resume builder service layer (stateless, in-memory).
-"""
+import re
 
-import json
-import logging
-import uuid
-from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from fastapi import HTTPException
 
-from app.modules.resume.schemas import ResumeBuilderAnswerRequest, ResumeBuilderAnswerResponse
-from app.modules.resume.builder.graph import resume_builder_graph, SECTION_ORDER
-from app.shared.llm import LLMError
+from app.core.config import settings
+from app.graphs.supervisor import run_workflow
+from app.modules.dashboard.service import record
+from app.modules.resume.models import ResumeBuilderSession as Session
+from app.modules.resume.schemas import ResumeBuilderAnswerResponse, ResumeBuilderSessionResponse
 
-logger = logging.getLogger(__name__)
-
-# In-memory session storage (replace with Redis in production)
-_builder_sessions: Dict[str, Dict[str, Any]] = {}
+from .state import SECTIONS
 
 
-def create_builder_session(
-    student_id: str,
-    job_title: str,
-    job_description: str,
-) -> Dict[str, Any]:
-    """Create a new resume builder session."""
-    session_id = str(uuid.uuid4())
-    now = datetime.now(timezone.utc)
-    session = {
-        "id": session_id,
-        "student_id": student_id,
-        "job_title": job_title,
-        "job_description": job_description,
-        "status": "in_progress",
-        "current_section": SECTION_ORDER[0],
-        "section_index": 0,
-        "answers": [],
-        "drafts": [],
-        "approved_sections": [],
-        "created_at": now,
-        "updated_at": now,
-    }
-    _builder_sessions[session_id] = session
-    return session
+def load(db, student, session_id=None):
+    query = db.query(Session).filter_by(student_id=student)
+    if session_id:
+        query = query.filter_by(id=session_id)
+    else:
+        query = query.filter_by(status="in_progress").order_by(Session.updated_at.desc())
+    row = query.first()
+    if not row:
+        raise HTTPException(404, "Session not found.")
+    return row
 
 
-def get_builder_session(session_id: str, student_id: str) -> Optional[Dict[str, Any]]:
-    """Get a builder session by ID."""
-    session = _builder_sessions.get(session_id)
-    if session and session.get("student_id") == student_id:
-        return session
-    return None
-
-
-def get_active_builder_session(student_id: str) -> Optional[Dict[str, Any]]:
-    """Get the active (in_progress) builder session for a student."""
-    for session in _builder_sessions.values():
-        if session.get("student_id") == student_id and session.get("status") == "in_progress":
-            return session
-    return None
-
-
-def submit_answer(
-    session_id: str,
-    student_id: str,
-    request: ResumeBuilderAnswerRequest,
-) -> ResumeBuilderAnswerResponse:
-    """Submit an answer and get the next question or draft."""
-    session = get_builder_session(session_id, student_id)
-    if not session:
-        raise ValueError("Session not found")
-
-    if session.get("status") != "in_progress":
-        raise ValueError("Session is not active")
-
-    # Verify the answer is for the current section
-    if request.section != session.get("current_section"):
-        raise ValueError(f"Answer must be for current section: {session.get('current_section')}")
-
-    # Add answer to session
-    answers = session.get("answers", [])
-    answers.append({
-        "section": request.section,
-        "answer": request.answer,
-    })
-    session["answers"] = answers
-
-    # Prepare state for graph - include session state
-    state = {
-        "session_id": session_id,
-        "student_id": student_id,
-        "job_title": session["job_title"],
-        "job_description": session["job_description"],
-        "status": session["status"],
-        "current_section": session["current_section"],
-        "section_index": session.get("section_index", 0),
-        "answers": answers,
-        "drafts": session.get("drafts", []),
-        "approved_sections": session.get("approved_sections", []),
-        "job_keywords": session.get("job_keywords", []),
-        "followup_counts": session.get("followup_counts", {}),
-        "max_followups": 2,
-        "error": None,
-        "jd_parsed": session.get("jd_parsed", False),
-    }
-
-    # Run graph
-    try:
-        result = resume_builder_graph.invoke(state)
-    except LLMError as e:
-        logger.error("Builder graph failed: %s", e)
-        raise ValueError(f"Builder failed: {e}")
-
-    if result.get("error"):
-        raise ValueError(result["error"])
-
-    # Update session with result
-    session["answers"] = result.get("answers", answers)
-    session["drafts"] = result.get("drafts", [])
-    session["approved_sections"] = result.get("approved_sections", [])
-    session["current_section"] = result.get("current_section")
-    session["section_index"] = result.get("section_index", 0)
-    session["job_keywords"] = result.get("job_keywords", [])
-    session["followup_counts"] = result.get("followup_counts", {})
-    session["jd_parsed"] = result.get("jd_parsed", False)
-
-    # Check if complete (all sections approved and assembled)
-    if result.get("final_resume"):
-        session["status"] = "completed"
-        session["final_resume"] = result.get("final_resume")
-        session["keyword_coverage"] = result.get("keyword_coverage", {})
-
-    # Build response
-    current_section = result.get("current_section")
-    drafts = result.get("drafts", [])
-    latest_draft = None
-    if drafts:
-        for d in reversed(drafts):
-            if d.get("section") == request.section:
-                latest_draft = d.get("draft")
-                break
-
-    needs_followup = result.get("needs_followup", False)
-    followup_question = result.get("followup_question")
-
-    return ResumeBuilderAnswerResponse(
-        section=request.section,
-        draft=latest_draft or "",
-        needs_followup=needs_followup,
-        followup_question=followup_question,
+def view(row):
+    return ResumeBuilderSessionResponse.model_validate(row).model_copy(
+        update={
+            "question": row.progress.get("question"),
+            "assembled_resume": row.progress.get("assembled_resume"),
+            "keyword_coverage": row.progress.get("keyword_coverage"),
+        }
     )
 
 
-def _advance_session(session: Dict[str, Any]) -> Dict[str, Any]:
-    """Manually advance session to next section and generate question."""
-    section_index = session.get("section_index", 0)
-    if section_index + 1 >= len(SECTION_ORDER):
-        # All sections done - trigger assembly
-        return {"final_resume": True}
-
-    next_index = section_index + 1
-    next_section = SECTION_ORDER[next_index]
-    followup_counts = session.get("followup_counts", {})
-    followup_counts[next_section] = 0
-
-    # Update session state
-    session["current_section"] = next_section
-    session["section_index"] = next_index
-    session["followup_counts"] = followup_counts
-
-    # Generate question for the new section
-    state = {
-        "session_id": session["id"],
-        "student_id": session["student_id"],
-        "job_title": session["job_title"],
-        "job_description": session["job_description"],
-        "status": session["status"],
-        "current_section": next_section,
-        "section_index": next_index,
-        "answers": session.get("answers", []),
-        "drafts": session.get("drafts", []),
-        "approved_sections": session.get("approved_sections", []),
-        "job_keywords": session.get("job_keywords", []),
-        "followup_counts": followup_counts,
-        "max_followups": 2,
-        "error": None,
-        "jd_parsed": True,
-    }
-
-    # Generate question for the new section
-    try:
-        result = resume_builder_graph.invoke(state)
-        session["drafts"] = result.get("drafts", session.get("drafts", []))
-        session["current_section"] = result.get("current_section", next_section)
-        session["followup_counts"] = result.get("followup_counts", followup_counts)
-        return {"question": result.get("drafts", [])[-1].get("question") if result.get("drafts") else None}
-    except LLMError as e:
-        logger.error("Failed to generate question for next section: %s", e)
-        return {"error": str(e)}
+def start(db, student, data):
+    db.rollback()
+    result = run_workflow("resume_builder_turn", student, data.model_dump())
+    progress = dict(result["progress"], model=result["model"], prompt_version=settings.PROMPT_VERSION)
+    row = Session(
+        student_id=student, **data.model_dump(), current_section=SECTIONS[0], progress=progress
+    )
+    db.add(row)
+    record(db, student, "builder_started", row)
+    return view(row)
 
 
-def approve_section(
-    session_id: str,
-    student_id: str,
-    section: str,
-    content: str,
-) -> Dict[str, Any]:
-    """Approve a drafted section (student can edit content before approving)."""
-    session = get_builder_session(session_id, student_id)
-    if not session:
-        raise ValueError("Session not found")
-
-    # Verify the section being approved matches the current section
-    if section != session.get("current_section"):
-        raise ValueError(f"Can only approve current section: {session.get('current_section')}")
-
-    approved = session.get("approved_sections", [])
-    # Update or add approved section
-    found = False
-    for a in approved:
-        if a.get("section") == section:
-            a["content"] = content
-            found = True
-            break
-    if not found:
-        approved.append({"section": section, "content": content})
-    session["approved_sections"] = approved
-
-    # Check if all sections are approved
-    if len(session.get("approved_sections", [])) >= len(SECTION_ORDER):
-        # All sections approved - assemble final resume
-        from app.modules.resume.builder.graph import assemble_resume
-        state = {
-            "session_id": session_id,
-            "student_id": student_id,
-            "job_title": session["job_title"],
-            "job_description": session["job_description"],
-            "status": session["status"],
-            "current_section": session["current_section"],
-            "section_index": session.get("section_index", 0),
-            "answers": session.get("answers", []),
-            "drafts": session.get("drafts", []),
-            "approved_sections": session.get("approved_sections", []),
-            "job_keywords": session.get("job_keywords", []),
-            "followup_counts": session.get("followup_counts", {}),
-            "max_followups": 2,
-            "error": None,
-            "jd_parsed": session.get("jd_parsed", False),
-        }
-        try:
-            result = assemble_resume(state)
-            if result.get("final_resume"):
-                session["status"] = "completed"
-                session["final_resume"] = result.get("final_resume")
-                session["keyword_coverage"] = result.get("keyword_coverage", {})
-        except LLMError as e:
-            logger.error("Failed to assemble final resume: %s", e)
-            raise ValueError(f"Failed to assemble resume: {e}")
-
-        return {"message": "All sections approved. Resume assembled.", "section": section, "completed": True}
-
-    # Advance to next section and generate question
-    advance_result = _advance_session(session)
-    if "error" in advance_result:
-        raise ValueError(advance_result["error"])
-
-    return {
-        "message": "Section approved",
-        "section": section,
-        "next_section": session.get("current_section"),
-        "next_question": advance_result.get("question"),
-    }
+def check(row, section):
+    if row.status != "in_progress" or row.current_section != section:
+        raise HTTPException(400, "This is not the current section.")
 
 
-def get_session_status(session_id: str, student_id: str) -> Dict[str, Any]:
-    """Get current session status."""
-    session = get_builder_session(session_id, student_id)
-    if not session:
-        raise ValueError("Session not found")
+def answer(db, student, session_id, request):
+    row = load(db, student, session_id)
+    check(row, request.section)
+    if any(d["section"] == request.section for d in row.drafts):
+        raise HTTPException(409, "Review and approve the existing draft first.")
+    answers = [*row.answers, request.model_dump()]
+    data = dict(
+        job_title=row.job_title,
+        section=request.section,
+        progress=row.progress,
+        prior=[a["content"] for a in row.approved_sections if a["section"] != "contact"],
+        answers=[a["answer"] for a in answers if a["section"] == request.section],
+    )
+    db.expunge(row)
+    db.rollback()
+    result = run_workflow("resume_builder_turn", student, data)
+    row.progress = dict(result["progress"], model=result["model"] or row.progress.get("model"))
+    row.answers = answers
+    response = ResumeBuilderAnswerResponse(
+        section=request.section,
+        draft=result.get("draft", ""),
+        needs_followup=bool(result.get("followup_question")),
+        followup_question=result.get("followup_question"),
+    )
+    if not response.needs_followup:
+        row.drafts = [*row.drafts, {"section": request.section, "draft": response.draft}]
+    db.add(row)
+    record(db, student, "builder_answered", row)
+    return response
 
-    return {
-        "id": session["id"],
-        "job_title": session["job_title"],
-        "status": session["status"],
-        "current_section": session["current_section"],
-        "completed_sections": [a.get("section") for a in (session.get("approved_sections") or [])],
-        "total_sections": len(SECTION_ORDER),
-    }
+
+def approve(db, student, session_id, section, content):
+    row = load(db, student, session_id)
+    check(row, section)
+    if not any(d["section"] == section for d in row.drafts):
+        raise HTTPException(409, "Complete the section questions before approval.")
+    approved = [*row.approved_sections, dict(section=section, content=content)]
+    row.approved_sections = approved
+    progress = dict(row.progress)
+    progress["question"] = progress.pop("next_question", None)
+    row.current_section = SECTIONS[len(approved)] if len(approved) < len(SECTIONS) else None
+    if not row.current_section:
+        row.status = "completed"
+        text = "\n\n".join(a["section"].upper() + "\n" + a["content"] for a in approved)
+        progress["assembled_resume"] = text
+        keywords = progress["keywords"]
+        body = "\n".join(a["content"] for a in approved if a["section"] != "contact")
+        covered = [k for k in keywords if re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", body, re.I)]
+        progress["keyword_coverage"] = dict(
+            covered_keywords=covered,
+            missing_keywords=[k for k in keywords if k not in covered],
+            coverage_percentage=round(len(covered) * 100 / len(keywords), 2) if keywords else None,
+        )
+    row.progress = progress
+    record(db, student, "builder_approved", row)
+    return {"section": section, "next_section": row.current_section, "status": row.status, **progress}
 
 
-def export_resume(session_id: str, student_id: str) -> str:
-    """Get the final assembled resume text."""
-    session = get_builder_session(session_id, student_id)
-    if not session:
-        raise ValueError("Session not found")
-
-    if session.get("status") != "completed":
-        raise ValueError("Resume not yet completed")
-
-    return session.get("final_resume", "")
+def export(row):
+    if row.status != "completed":
+        raise HTTPException(400, "Resume is not yet completed.")
+    return row.progress["assembled_resume"]

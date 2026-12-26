@@ -1,74 +1,93 @@
-"""
-resume_analyzer.py — Dispatches resume analysis through the LangGraph workflow.
-"""
+import re
 
-import logging
-from typing import Optional
+from fastapi import HTTPException
 
-from app.modules.resume.schemas import AnalysisResponse
-from app.modules.resume.analyzer.graph import resume_analysis_graph
-from app.shared.llm import LLMError
+from app.core.config import settings
+from app.graphs.supervisor import run_workflow
+from app.modules.dashboard.service import record
+from app.modules.resume.models import ResumeAnalysis
+from app.modules.resume.schemas import AnalysisResponse, StoredAnalysis
 
-logger = logging.getLogger(__name__)
-
-
-def _determine_analysis_mode(job_title: Optional[str], job_description: Optional[str]) -> str:
-    """Return a human-readable label for which analysis scenario applies."""
-    if job_title and job_description:
-        return "full"
-    elif job_description:
-        return "job_description"
-    elif job_title:
-        return "job_title_only"
-    else:
-        return "general"
+from .redaction import EMAIL, PHONE, redact
+from .scoring import compute_ats_score, score_resume
 
 
-def analyze_resume(
-    resume_text: str,
-    job_title: Optional[str] = None,
-    job_description: Optional[str] = None,
-) -> AnalysisResponse:
-    """
-    Executes the multi-agent LangGraph resume analysis pipeline.
+def _determine_analysis_mode(job_title, job_description):
+    if job_description:
+        return "full" if job_title else "job_description"
+    return "job_title_only" if job_title else "general"
 
-    Args:
-        resume_text: Plain text extracted from the uploaded PDF.
-        job_title: Optional target job title.
-        job_description: Optional target job description.
 
-    Returns:
-        AnalysisResponse: The validated analysis result from the graph.
+def view(row):
+    return StoredAnalysis(
+        **row.feedback,
+        id=row.id,
+        student_id=row.student_id,
+        resume_score=row.resume_score,
+        score_breakdown=row.score_breakdown,
+        job_title=row.job_title,
+        job_description=row.job_description,
+        improved_content=row.improved_content,
+        created_at=row.created_at,
+        prompt_version=row.prompt_version,
+        model=row.model,
+    )
 
-    Raises:
-        LLMError: If any LLM agent node encounters an unrecoverable failure.
-        ValueError: If graph state does not produce a valid final response.
-    """
-    mode = _determine_analysis_mode(job_title, job_description)
 
-    initial_state = {
-        "resume_text": resume_text,
-        "job_title": job_title,
-        "job_description": job_description,
-        "analysis_mode": mode,
-        "ats_score": 0,
-        "ats_observations": [],
-        "section_analysis": [],
-        "overall_strengths": [],
-        "overall_weaknesses": [],
-        "missing_information": [],
-        "job_match_score": None,
-        "job_match_analysis": None,
-        "overall_score": 0,
-        "recommendations": [],
-        "final_response": None,
-    }
+def load(db, student, analysis_id):
+    row = db.query(ResumeAnalysis).filter_by(id=analysis_id, student_id=student).first()
+    if not row:
+        raise HTTPException(404, "Analysis not found.")
+    return row
 
-    logger.info("Invoking LangGraph resume analysis workflow with mode: %s", mode)
-    final_state = resume_analysis_graph.invoke(initial_state)
 
-    final_response = final_state.get("final_response")
-    if not final_response:
-        raise ValueError("LangGraph execution completed without producing a final_response.")
-
-    return final_response
+def analyze_resume(db, student, resume_text, job_title=None, job_description=None):
+    # Compute presence on the original. Neither raw text nor contact matches enter graph state.
+    ats, observations = compute_ats_score(resume_text)
+    contacts = bool(EMAIL.search(resume_text)) + bool(PHONE.search(resume_text))
+    text = redact(resume_text)[: settings.MAX_TEXT_CHARS_FOR_PROMPT]
+    title = redact((job_title or "").strip())[:255] or None
+    description = redact((job_description or "").strip()) or None
+    data = dict(
+        resume_text=text,
+        job_title=title,
+        job_description=description,
+        analysis_mode=_determine_analysis_mode(title, description),
+        ats_score=ats,
+        ats_observations=observations,
+        job_match_score=None,
+        job_match_analysis=None,
+    )
+    db.rollback()
+    result = run_workflow("resume_analyze", student, data)
+    response = AnalysisResponse.model_validate(result["final_response"])
+    section_scores = {s.section_name: s.score for s in response.section_analysis if s.is_present}
+    score, breakdown = score_resume(text, contacts, section_scores, description)
+    response.overall_score = score
+    improved = result.get("improved_text") or ""
+    # Accept only an extractive rewrite. Fall back to cleaned source lines for unsupported claims.
+    lines = {line.strip(" -*\t") for line in text.splitlines()}
+    if not improved.strip() or any(
+        line.strip(" -*\t") not in lines for line in improved.splitlines() if line.strip()
+    ):
+        improved = "\n".join(
+            re.sub(r"[ \t]+", " ", line.strip()) for line in text.splitlines() if line.strip()
+        )
+    row = ResumeAnalysis(
+        student_id=student,
+        job_title=title,
+        job_description=description,
+        extracted_text=text,
+        sections=[s.model_dump() for s in response.section_analysis],
+        section_scores=section_scores,
+        deterministic_checks=observations,
+        resume_score=score,
+        score_breakdown=breakdown,
+        feedback=response.model_dump(mode="json"),
+        improved_content={"text": improved},
+        prompt_version=settings.PROMPT_VERSION,
+        model=result["model"],
+    )
+    db.add(row)
+    record(db, student, "resume_analyzed", row, snapshot=True)
+    return view(row)

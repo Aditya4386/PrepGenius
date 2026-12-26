@@ -2,38 +2,25 @@
 test_resume_builder.py — Integration tests for resume builder endpoints.
 """
 
-import pytest
-from unittest.mock import patch, MagicMock
-import json
+from unittest.mock import MagicMock, patch
 
 
 def make_mock_builder_llm():
     """Mock LLM responses for builder graph nodes."""
-    def mock_invoke(prompt):
-        mock_response = MagicMock()
-        if "Job Description Analyzer" in prompt:
-            mock_response.content = json.dumps({"keywords": ["Python", "FastAPI", "SQL", "Docker", "AWS", "REST API"]})
-        elif "Resume Writing Coach" in prompt and "Generate ONE targeted question" in prompt:
-            mock_response.content = "Describe your experience with Python and FastAPI. Include specific projects where you built REST APIs."
-        elif "evaluating if a student's answer is sufficient" in prompt:
-            mock_response.content = json.dumps({"needs_followup": False, "followup_question": None})
-        elif "Professional Resume Writer" in prompt and "Draft the" in prompt:
-            mock_response.content = "• Built REST APIs using Python and FastAPI\n• Implemented authentication and authorization\n• Integrated with PostgreSQL database"
-        elif "assembling a complete resume" in prompt:
-            mock_response.content = json.dumps({
-                "resume": "JANE SMITH\njane@example.com | +91 9898989898 | github.com/janesmith\n\nPROFESSIONAL SUMMARY\nMotivated backend developer with experience in Python, FastAPI, and SQL.\n\nEDUCATION\nB.Tech Computer Science, ABC University, 2024\n\nTECHNICAL SKILLS\nPython, FastAPI, SQL, Git, Docker\n\nPROJECTS\n• REST API Service: Built a REST API service that improved response time by 25%\n• ML Classification Model: Developed a machine learning model for classification\n\nACHIEVEMENTS\n• First prize in departmental hackathon",
-                "keyword_coverage": {
-                    "covered_keywords": ["Python", "FastAPI", "SQL"],
-                    "missing_keywords": ["Docker", "AWS", "REST API"],
-                    "coverage_percentage": 50
-                }
-            })
-        else:
-            mock_response.content = "Default response"
-        return mock_response
+
+    def structured(schema):
+        from app.modules.resume.builder.state import Keywords, Question, Review
+
+        model = MagicMock()
+        model.invoke.return_value = {
+            Keywords: Keywords(keywords=["Python", "FastAPI", "SQL", "Docker"]),
+            Question: Question(question="What did you build?"),
+            Review: Review(),
+        }[schema]
+        return model
 
     mock_llm = MagicMock()
-    mock_llm.invoke.side_effect = mock_invoke
+    mock_llm.with_structured_output.side_effect = structured
     return mock_llm
 
 
@@ -80,7 +67,10 @@ class TestResumeBuilder:
         # Submit answer for contact section
         response = client.post(
             f"/api/v1/resumes/builder/sessions/{session_id}/answer",
-            json={"section": "contact", "answer": "Jane Smith, jane@example.com, +91 9898989898, github.com/janesmith"},
+            json={
+                "section": "contact",
+                "answer": "Jane Smith, jane@example.com, +91 9898989898, github.com/janesmith",
+            },
             headers={"Authorization": f"Bearer {mock_student_id}"},
         )
 

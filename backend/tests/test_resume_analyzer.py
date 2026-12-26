@@ -2,23 +2,23 @@
 test_resume_analyzer.py — Integration tests for resume analysis endpoints.
 """
 
-import pytest
-from unittest.mock import patch, MagicMock
-import pymupdf as fitz
+from unittest.mock import MagicMock, patch
 
+import pymupdf as fitz
+import pytest
+
+from app.modules.resume.analyzer.parser import PDFParseError, validate_and_extract_text
+from app.modules.resume.analyzer.scoring import compute_ats_score
 from app.modules.resume.schemas import (
-    AnalysisResponse,
-    SectionAnalysis,
-    SectionAnalysisBatch,
     JobMatchAnalysis,
     JobMatchResult,
     Recommendation,
-    SynthesisResult,
+    SectionAnalysis,
+    SectionAnalysisBatch,
     SkillMatch,
+    SynthesisResult,
 )
-from app.modules.resume.analyzer.scoring import compute_ats_score
-from app.modules.resume.analyzer.parser import validate_and_extract_text, PDFParseError
-from app.shared.llm import LLMError, LLMTask
+from app.shared.llm import LLMError
 
 
 def make_pdf_bytes(text: str = None) -> bytes:
@@ -45,6 +45,7 @@ def make_pdf_bytes(text: str = None) -> bytes:
 
 def make_mock_structured_llm(include_job_match: bool = False, custom_job_score: int = 78):
     """Returns a mock with_structured_output handler for LangGraph nodes."""
+
     def mock_with_structured_output(schema):
         mock_node = MagicMock()
         if schema == SectionAnalysisBatch:
@@ -78,25 +79,36 @@ def make_mock_structured_llm(include_job_match: bool = False, custom_job_score: 
                 job_match_score=custom_job_score if include_job_match else None,
                 job_match_analysis=JobMatchAnalysis(
                     matched_skills=[
-                        SkillMatch(skill="Python", status="demonstrated", evidence="Built a REST API service"),
-                        SkillMatch(skill="FastAPI", status="demonstrated", evidence="Technical Skills section"),
+                        SkillMatch(
+                            skill="Python", status="demonstrated", evidence="Built a REST API service"
+                        ),
+                        SkillMatch(
+                            skill="FastAPI", status="demonstrated", evidence="Technical Skills section"
+                        ),
                         SkillMatch(skill="Docker", status="missing", evidence=None),
                     ],
                     missing_skills=["Docker", "Kubernetes"],
                     relevant_projects=["REST API service"],
                     relevant_experience=[],
                     gap_summary="Strong Python background but lacks DevOps exposure.",
-                ) if include_job_match else None,
+                )
+                if include_job_match
+                else None,
             )
         elif schema == SynthesisResult:
             mock_node.invoke.return_value = SynthesisResult(
                 overall_score=72,
                 recommendations=[
-                    Recommendation(priority="high", area="Experience", suggestion="Add internships or freelance work"),
+                    Recommendation(
+                        priority="high",
+                        area="Experience",
+                        suggestion="Add internships or freelance work",
+                    ),
                     Recommendation(priority="medium", area="Skills", suggestion="Learn Docker basics"),
                 ],
             )
         return mock_node
+
     return mock_with_structured_output
 
 
@@ -104,12 +116,10 @@ class TestResumeAnalyzer:
     """Integration tests for POST /api/v1/resumes/analyze"""
 
     @patch("app.modules.resume.analyzer.graph.get_llm_for_task")
-    @patch("app.modules.resume.analyzer.graph.get_llm")
-    def test_analyze_resume_only(self, mock_get_llm, mock_get_llm_for_task, client, mock_student_id):
+    def test_analyze_resume_only(self, mock_get_llm_for_task, client, mock_student_id):
         """Scenario A: Resume only — no job info."""
         mock_llm = MagicMock()
         mock_llm.with_structured_output.side_effect = make_mock_structured_llm(include_job_match=False)
-        mock_get_llm.return_value = mock_llm
         mock_get_llm_for_task.return_value = mock_llm
 
         pdf = make_pdf_bytes()
@@ -130,12 +140,10 @@ class TestResumeAnalyzer:
         assert isinstance(data["recommendations"], list)
 
     @patch("app.modules.resume.analyzer.graph.get_llm_for_task")
-    @patch("app.modules.resume.analyzer.graph.get_llm")
-    def test_analyze_with_job_title_only(self, mock_get_llm, mock_get_llm_for_task, client, mock_student_id):
+    def test_analyze_with_job_title_only(self, mock_get_llm_for_task, client, mock_student_id):
         """Scenario B: Resume + job title only."""
         mock_llm = MagicMock()
         mock_llm.with_structured_output.side_effect = make_mock_structured_llm(include_job_match=False)
-        mock_get_llm.return_value = mock_llm
         mock_get_llm_for_task.return_value = mock_llm
 
         pdf = make_pdf_bytes()
@@ -151,12 +159,12 @@ class TestResumeAnalyzer:
         assert data["analysis_mode"] == "job_title_only"
 
     @patch("app.modules.resume.analyzer.graph.get_llm_for_task")
-    @patch("app.modules.resume.analyzer.graph.get_llm")
-    def test_analyze_with_job_description(self, mock_get_llm, mock_get_llm_for_task, client, mock_student_id):
+    def test_analyze_with_job_description(self, mock_get_llm_for_task, client, mock_student_id):
         """Scenario C: Resume + job description (no job title)."""
         mock_llm = MagicMock()
-        mock_llm.with_structured_output.side_effect = make_mock_structured_llm(include_job_match=True, custom_job_score=78)
-        mock_get_llm.return_value = mock_llm
+        mock_llm.with_structured_output.side_effect = make_mock_structured_llm(
+            include_job_match=True, custom_job_score=78
+        )
         mock_get_llm_for_task.return_value = mock_llm
 
         pdf = make_pdf_bytes()
@@ -173,12 +181,10 @@ class TestResumeAnalyzer:
         assert data["job_match_score"] == 78
 
     @patch("app.modules.resume.analyzer.graph.get_llm_for_task")
-    @patch("app.modules.resume.analyzer.graph.get_llm")
-    def test_analyze_full_scenario(self, mock_get_llm, mock_get_llm_for_task, client, mock_student_id):
+    def test_analyze_full_scenario(self, mock_get_llm_for_task, client, mock_student_id):
         """Scenario D: Resume + job title + job description."""
         mock_llm = MagicMock()
         mock_llm.with_structured_output.side_effect = make_mock_structured_llm(include_job_match=True)
-        mock_get_llm.return_value = mock_llm
         mock_get_llm_for_task.return_value = mock_llm
 
         pdf = make_pdf_bytes()
@@ -216,7 +222,7 @@ class TestResumeAnalyzer:
             files={"resume": ("big.pdf", oversized, "application/pdf")},
             headers={"Authorization": f"Bearer {mock_student_id}"},
         )
-        assert response.status_code == 422
+        assert response.status_code == 413
 
     def test_missing_resume_field_rejected(self, client, mock_student_id):
         """Not including a resume at all should return 422."""
@@ -228,12 +234,10 @@ class TestResumeAnalyzer:
         assert response.status_code == 422
 
     @patch("app.modules.resume.analyzer.graph.get_llm_for_task")
-    @patch("app.modules.resume.analyzer.graph.get_llm")
-    def test_gemini_api_failure_returns_503(self, mock_get_llm, mock_get_llm_for_task, client, mock_student_id):
+    def test_model_api_failure_returns_503(self, mock_get_llm_for_task, client, mock_student_id):
         """If an agent node throws LLMError, the endpoint should return 503."""
         mock_llm = MagicMock()
         mock_llm.with_structured_output.side_effect = LLMError("API timeout")
-        mock_get_llm.return_value = mock_llm
         mock_get_llm_for_task.return_value = mock_llm
 
         pdf = make_pdf_bytes()
@@ -260,12 +264,10 @@ class TestResumeAnalyzer:
         assert response.status_code == 502
 
     @patch("app.modules.resume.analyzer.graph.get_llm_for_task")
-    @patch("app.modules.resume.analyzer.graph.get_llm")
-    def test_ats_score_is_deterministic(self, mock_get_llm, mock_get_llm_for_task, client, mock_student_id):
+    def test_ats_score_is_deterministic(self, mock_get_llm_for_task, client, mock_student_id):
         """The ATS score in the response must come from our ats_checker node."""
         mock_llm = MagicMock()
         mock_llm.with_structured_output.side_effect = make_mock_structured_llm()
-        mock_get_llm.return_value = mock_llm
         mock_get_llm_for_task.return_value = mock_llm
 
         pdf = make_pdf_bytes()
@@ -283,7 +285,7 @@ class TestResumeAnalyzer:
 class TestResumeAnalysisHistory:
     """Tests for GET /api/v1/resumes/analyses"""
 
-    @patch("app.modules.resume.analyzer.graph.get_llm")
+    @patch("app.modules.resume.analyzer.graph.get_llm_for_task")
     def test_get_analysis_history(self, mock_get_llm, client, mock_student_id):
         """Test retrieving analysis history."""
         mock_llm = MagicMock()
@@ -307,8 +309,8 @@ class TestResumeAnalysisHistory:
         assert response.status_code == 200
         data = response.json()
         assert isinstance(data, list)
-        # In-memory mode: history not persisted
-        assert len(data) == 0
+        assert len(data) == 1
+        assert data[0]["resume_score"] == data[0]["overall_score"]
 
 
 class TestATSScorer:
