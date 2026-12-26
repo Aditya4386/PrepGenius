@@ -1,5 +1,7 @@
 """Transcript rubric v1. Each dimension is graded 0–10, weighted to 100."""
+
 from typing import Annotated
+
 from pydantic import BaseModel, Field
 
 VERSION = 1
@@ -28,5 +30,10 @@ def grade(kind, evaluation):
     if None in scores.values():
         raise ValueError("Missing technical score")
     total = sum(weight * scores[key] for key, weight in WEIGHTS[kind].items())
-    return dict(dimensions=scores, score=round(total / 10, 1), feedback=evaluation.feedback,
-                improvement=evaluation.improvement, rubric_version=VERSION)
+    return dict(
+        dimensions=scores,
+        score=round(total / 10, 1),
+        feedback=evaluation.feedback,
+        improvement=evaluation.improvement,
+        rubric_version=VERSION,
+    )

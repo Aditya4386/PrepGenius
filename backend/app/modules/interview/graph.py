@@ -1,4 +1,5 @@
 """One graph invocation per start, answer or early finish. The API commits the result atomically."""
+
 import json
 from typing import TypedDict
 
@@ -23,6 +24,7 @@ class State(TypedDict, total=False):
     current: dict | None
     turns: list[dict]
     answer: str
+    input_mode: str
     finish: bool
     summary: dict
     repeat: bool
@@ -38,6 +40,11 @@ def ask(schema, instruction, data):
     return get_llm(temperature=0).with_structured_output(schema).invoke(prompt)
 
 
+def transcript_context(turn: dict):
+    """Keep capture mode and timing private when sending prior answers to the model."""
+    return {k: v for k, v in turn.items() if k not in ("input_mode", "speech_metrics")}
+
+
 def evaluate(state: State):
     current = state["current"]
     evaluation = ask(
@@ -47,12 +54,21 @@ def evaluate(state: State):
         "Assess reasoning by examples or justification. Explain the scores using specifics "
         "from the answer and give a concrete improvement. Mark gibberish unintelligible. "
         "An incorrect answer or admission of uncertainty is still intelligible.",
-        dict(setup=state["setup"], question=current, answer=state["answer"],
-             previous=state["turns"][-1:] if current["follow_up"] else []),
+        dict(
+            setup=state["setup"],
+            question=current,
+            answer=state["answer"],
+            previous=[transcript_context(state["turns"][-1])] if current["follow_up"] else [],
+        ),
     )
     if not evaluation.intelligible:
         return {"repeat": True}
-    turn = {**current, "answer": state["answer"], **grade(current["kind"], evaluation)}
+    turn = {
+        **current,
+        "input_mode": state.get("input_mode", "text"),
+        "answer": state["answer"],
+        **grade(current["kind"], evaluation),
+    }
     return {"turns": [*state["turns"], turn]}
 
 
@@ -72,29 +88,67 @@ def question(state: State):
         kind = "technical" if number % 2 else "hr"
     instruction = (
         "Ask a targeted follow-up on the last answer to clarify a missing point. "
-        if follow else "Ask a new question distinct from earlier questions. "
+        if follow
+        else "Ask a new question distinct from earlier questions. "
     )
     result = ask(
         Question,
         instruction + f"Ask one concise {kind} question at the requested difficulty. "
-        "For HR use behavioral scenarios. Return a short skill label as topic. "
+        "Prioritize the explicit topic. For general technical questions use the role topics and company emphasis. For HR use behavioral scenarios. Return a short skill label as topic. "
         "Do not reveal feedback, grades or solutions.",
-        dict(setup=setup, previous_questions=[t["question"] for t in turns],
-             last_turn=last if follow else None),
+        dict(
+            setup=setup,
+            previous_questions=[t["question"][:250] for t in turns],
+            last_turn=transcript_context(last) if follow else None,
+        ),
     )
-    return {"current": dict(question=result.question, topic=last["topic"] if follow else result.topic,
-                            kind=kind, number=number, turn_index=len(turns) + 1,
-                            follow_up=last["follow_up"] + 1 if follow else 0)}
+    return {
+        "current": dict(
+            question=result.question,
+            topic=last["topic"] if follow else result.topic,
+            kind=kind,
+            number=number,
+            turn_index=len(turns) + 1,
+            follow_up=last["follow_up"] + 1 if follow else 0,
+        )
+    }
 
 
 def summarize(state: State):
     turns = state["turns"]
-    review = ask(Review, "Summarize demonstrated strengths and give specific practice steps "
-                 "based on these graded answers. Do not invent experience.", turns)
+    topic_scores = {
+        topic: round(
+            sum(t["score"] for t in turns if t["topic"] == topic)
+            / sum(t["topic"] == topic for t in turns),
+            1,
+        )
+        for topic in dict.fromkeys(t["topic"] for t in turns)
+    }
+    evidence = [
+        dict(
+            topic=t["topic"][:100],
+            score=t["score"],
+            feedback=t["feedback"][:350],
+            improvement=t["improvement"][:250],
+        )
+        for t in turns
+    ]
+    review = ask(
+        Review,
+        "Summarize demonstrated strengths and give specific practice steps "
+        "based on these graded answers. Do not invent experience.",
+        evidence,
+    )
     weak = list(dict.fromkeys(t["topic"] for t in turns if t["score"] < 65))
-    return {"summary": dict(**review.model_dump(), weak_topics=weak,
-                            overall_score=round(sum(t["score"] for t in turns) / len(turns), 1)),
-            "current": None}
+    return {
+        "summary": dict(
+            **review.model_dump(),
+            weak_topics=weak,
+            topic_scores=topic_scores,
+            overall_score=round(sum(t["score"] for t in turns) / len(turns), 1),
+        ),
+        "current": None,
+    }
 
 
 def route(state: State):
