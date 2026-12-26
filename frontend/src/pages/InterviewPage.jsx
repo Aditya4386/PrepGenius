@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Mic, Volume2 } from 'lucide-react';
 import { fetchProfile, getAuthHeaders } from '../services/api';
 import { TARGET_ROLE_CATEGORIES } from '../utils/constants';
-import { useInterviewVoice } from '../voice/useInterviewVoice';
+import { speechLocales, useInterviewVoice, useSpeechLocale } from '../voice/useInterviewVoice';
 
 const card = 'rounded-2xl border border-slate-800 bg-slate-900/70 p-5 sm:p-7 space-y-5';
 const button = 'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed';
@@ -22,7 +22,16 @@ async function request(path = '', body) {
   return data;
 }
 
-function Setup({ start, busy }) {
+function SpeechLanguage({ locale, onLocaleChange, disabled }) {
+  return <label className="block text-sm text-slate-300">Speech language
+    <select className={field} value={locale} disabled={disabled}
+      onChange={event => onLocaleChange(event.target.value)}>
+      {Object.entries(speechLocales).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+    </select>
+  </label>;
+}
+
+function Setup({ start, busy, locale, onLocaleChange }) {
   const [role, setRole] = useState('');
   useEffect(() => {
     fetchProfile().then(p => setRole(old => old || p.target_role || '')).catch(() => {});
@@ -46,16 +55,17 @@ function Setup({ start, busy }) {
       </select></label>
       <label>Main questions<input name="count" className={field} type="number" min="1" max="10" defaultValue="5" required /></label>
       <label>Follow-ups per question<input name="max_followups" className={field} type="number" min="0" max="2" defaultValue="1" required /></label>
+      <SpeechLanguage locale={locale} onLocaleChange={onLocaleChange} />
     </fieldset>
     <p className="text-sm text-slate-400">Questions play aloud when supported. Your submitted answers go to the AI provider and are saved for review.</p>
     <button className={primary} disabled={busy}>Start interview <ArrowRight size={16} /></button>
   </form>;
 }
 
-function Practice({ session, run, busy }) {
+function Practice({ session, run, busy, locale, onLocaleChange }) {
   const [answer, setAnswer] = useState('');
   const q = session.current;
-  const voice = useInterviewVoice(q.question, setAnswer);
+  const voice = useInterviewVoice(q.question, setAnswer, locale);
   const listening = voice.mode === 'listening';
   function send(action) {
     voice.stop();
@@ -70,6 +80,8 @@ function Practice({ session, run, busy }) {
     </div>
     <progress className="w-full h-1.5 accent-blue-500" value={q.number} max={session.setup.count} />
     <h2 aria-live="polite" className="text-xl sm:text-2xl leading-relaxed font-medium">{q.question}</h2>
+    {(voice.canRecord || voice.canPlay) &&
+      <SpeechLanguage locale={locale} onLocaleChange={onLocaleChange} disabled={busy || listening} />}
     {voice.canPlay && <div className="flex gap-2">
       <button className={secondary} disabled={busy || listening || voice.muted} onClick={voice.play}>
         <Volume2 size={16} /> {voice.mode === 'speaking' ? 'Restart question' : 'Replay'}
@@ -118,6 +130,7 @@ function Review({ session }) {
 }
 
 export default function InterviewPage() {
+  const [locale, onLocaleChange] = useSpeechLocale();
   const [history, setHistory] = useState([]);
   const [session, setSession] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -147,9 +160,12 @@ export default function InterviewPage() {
     </div>
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {busy && <p role="status" className="text-blue-300">Preparing your interview…</p>}
-    {session ? session.summary ? <Review session={session} /> : <Practice session={session} run={run} busy={busy} />
+    {session ? session.summary ? <Review session={session} /> :
+      <Practice session={session} run={run} busy={busy} locale={locale} onLocaleChange={onLocaleChange} />
       : <div className="grid lg:grid-cols-3 gap-5 items-start">
-        <div className="lg:col-span-2"><Setup start={run} busy={busy} /></div>
+        <div className="lg:col-span-2">
+          <Setup start={run} busy={busy} locale={locale} onLocaleChange={onLocaleChange} />
+        </div>
         <aside className={card}>
           <h2 className="text-lg font-semibold">Session history</h2>
           {!history.length && <p className="text-slate-400 text-sm">Start a session to save your progress here.</p>}

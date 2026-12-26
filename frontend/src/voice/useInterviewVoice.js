@@ -2,14 +2,44 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const Recognition = window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition);
 const synth = window.speechSynthesis;
+export const speechLocales = {
+  'en-IN': 'Indian English',
+  'en-US': 'American English',
+  'en-GB': 'British English',
+};
+const defaultLocale = 'en-IN';
+const localeKey = 'prepgenius_interview_locale';
+
+export function useSpeechLocale() {
+  const [locale, setLocale] = useState(() => {
+    try {
+      const saved = localStorage.getItem(localeKey);
+      if (Object.hasOwn(speechLocales, saved)) return saved;
+    } catch { /* Storage may be unavailable in a private window. */ }
+    return defaultLocale;
+  });
+
+  function selectLocale(value) {
+    setLocale(value);
+    try { localStorage.setItem(localeKey, value); } catch { /* Keep the in-memory choice. */ }
+  }
+
+  return [locale, selectLocale];
+}
+
+function normalizeLocale(lang) {
+  return lang.toLowerCase().replaceAll('_', '-');
+}
+
 const errors = {
   'not-allowed': 'Allow microphone access in site settings, then retry or type.',
   'no-speech': 'No speech detected. Try again or type your answer.',
   'audio-capture': 'Check your microphone connection or type your answer.',
+  'language-not-supported': 'This speech service does not support that language. Choose another English option or type your answer.',
   network: 'Speech service unavailable. Check your connection or type.',
 };
 
-export function useInterviewVoice(question, setAnswer) {
+export function useInterviewVoice(question, setAnswer, locale = defaultLocale) {
   const [mode, setMode] = useState('idle');
   const [message, setMessage] = useState('');
   const [muted, setMuted] = useState(false);
@@ -29,8 +59,9 @@ export function useInterviewVoice(question, setAnswer) {
   useEffect(() => {
     function choose() {
       const voices = synth?.getVoices() || [];
-      voice.current = voices.find(v => v.lang === navigator.language && v.lang.startsWith('en'))
-        || voices.find(v => v.lang.startsWith('en')) || null;
+      const english = voices.filter(v => /^en(?:[-_]|$)/i.test(v.lang));
+      voice.current = english.find(v => normalizeLocale(v.lang) === normalizeLocale(locale))
+        || english.find(v => v.default) || english[0] || null;
     }
     function hide() { if (document.hidden) stop(); }
     choose();
@@ -41,21 +72,25 @@ export function useInterviewVoice(question, setAnswer) {
       document.removeEventListener('visibilitychange', hide);
       stop();
     };
-  }, [stop]);
+  }, [locale, stop]);
 
   const play = useCallback(() => {
     stop();
     setMessage('');
     if (!synth || !question || muted || document.hidden) return;
     const token = generation.current;
+    const selectedVoice = voice.current;
+    if (selectedVoice && normalizeLocale(selectedVoice.lang) !== normalizeLocale(locale)) {
+      setMessage(`No ${speechLocales[locale]} voice is installed. Playing questions in ${selectedVoice.lang}.`);
+    }
     const sentences = question.match(/[^.!?]+[.!?]*/g) || [question];
     setMode('speaking');
     function next() {
       if (token !== generation.current) return;
       if (!sentences.length) return setMode('idle');
       const speech = new SpeechSynthesisUtterance(sentences.shift());
-      speech.lang = voice.current?.lang || 'en-US';
-      if (voice.current) speech.voice = voice.current;
+      speech.lang = selectedVoice?.lang.replaceAll('_', '-') || locale;
+      if (selectedVoice) speech.voice = selectedVoice;
       speech.onend = next;
       speech.onerror = () => {
         if (token !== generation.current) return;
@@ -65,7 +100,7 @@ export function useInterviewVoice(question, setAnswer) {
       synth.speak(speech);
     }
     next();
-  }, [question, muted, stop]);
+  }, [question, locale, muted, stop]);
 
   useEffect(() => {
     play();
@@ -77,7 +112,7 @@ export function useInterviewVoice(question, setAnswer) {
     stop();
     setMessage('');
     const recorder = new Recognition();
-    recorder.lang = 'en-US';
+    recorder.lang = locale;
     recorder.interimResults = true;
     mic.current = recorder;
     recorder.onresult = event => {
